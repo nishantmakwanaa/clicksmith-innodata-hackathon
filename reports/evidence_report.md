@@ -1,7 +1,7 @@
 # ClickSmith Validation & Provenance Evidence Report
 
-- **Run ID:** `20261205T071236Z-1e33b6`
-- **Created At (UTC):** `2026-12-05T07:12:36.994747+00:00`
+- **Run ID:** `20261205T072313Z-e9ae60`
+- **Created At (UTC):** `2026-12-05T07:23:13.555572+00:00`
 - **ClickSmith Version:** `0.1.0`
 - **Source Repository:** https://github.com/pallets/click
 - **Baseline Commit SHA:** `08b803cf32ceb2ae6a772c62d5da42757a897d44`
@@ -22,7 +22,7 @@
 
 ## Upstream Baseline Test Suite
 
-- **Summary:** `2544 passed, 108 skipped, 31000 deselected, 1 xfailed in 5.85s` (exit code `0`)
+- **Summary:** `2544 passed, 108 skipped, 31000 deselected, 1 xfailed in 6.37s` (exit code `0`)
 - **Counts:** passed=2544, failed=0, skipped=108, xfailed=1, deselected=31000
 
 ## Candidate Novelty & Overlap Decisions

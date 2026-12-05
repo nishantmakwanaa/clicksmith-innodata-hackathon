@@ -1,7 +1,7 @@
 {
   "provenance": {
-    "run_id": "20261205T071236Z-1e33b6",
-    "created_at": "2026-12-05T07:12:36.994747+00:00",
+    "run_id": "20261205T072030Z-4cd469",
+    "created_at": "2026-12-05T07:20:30.670065+00:00",
     "repo_url": "https://github.com/pallets/click",
     "requested_ref": "HEAD",
     "baseline_sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
@@ -36,8 +36,8 @@
     "deselected": 31000,
     "returncode": 0,
     "failure_reasons": [],
-    "summary_line": "2544 passed, 108 skipped, 31000 deselected, 1 xfailed in 5.85s",
-    "raw_output_tail": "........................................................................ [ 37%]\n........................................................................ [ 40%]\n........................................................................ [ 43%]\n........................................................................ [ 46%]\n........................................................................ [ 48%]\n........................................................................ [ 51%]\n........................................................................ [ 54%]\n........................................................................ [ 56%]\n........................................................................ [ 59%]\n........................................................................ [ 62%]\n...................................................ss................... [ 65%]\n.......ssss................................ssssssssssss................. [ 67%]\n.....sssssss............................................................ [ 70%]\n........................................................................ [ 73%]\n........................................................ssss.ssssss..... [ 75%]\n...........................s............................................ [ 78%]\n.......ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss... [ 81%]\n........................................sssss...sssss................... [ 84%]\n........................................................................ [ 86%]\n........................................................................ [ 89%]\n........................................................................ [ 92%]\n........................................................................ [ 94%]\n........................................................................ [ 97%]\n.............................................................            [100%]\n2544 passed, 108 skipped, 31000 deselected, 1 xfailed in 5.85s"
+    "summary_line": "2544 passed, 108 skipped, 31000 deselected, 1 xfailed in 6.22s",
+    "raw_output_tail": "........................................................................ [ 37%]\n........................................................................ [ 40%]\n........................................................................ [ 43%]\n........................................................................ [ 46%]\n........................................................................ [ 48%]\n........................................................................ [ 51%]\n........................................................................ [ 54%]\n........................................................................ [ 56%]\n........................................................................ [ 59%]\n........................................................................ [ 62%]\n...................................................ss................... [ 65%]\n.......ssss................................ssssssssssss................. [ 67%]\n.....sssssss............................................................ [ 70%]\n........................................................................ [ 73%]\n........................................................ssss.ssssss..... [ 75%]\n...........................s............................................ [ 78%]\n.......ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss... [ 81%]\n........................................sssss...sssss................... [ 84%]\n........................................................................ [ 86%]\n........................................................................ [ 89%]\n........................................................................ [ 92%]\n........................................................................ [ 94%]\n........................................................................ [ 97%]\n.............................................................            [100%]\n2544 passed, 108 skipped, 31000 deselected, 1 xfailed in 6.22s"
   },
   "candidates": [
     {
@@ -368,8 +368,8 @@
           "FAILED tests/test_option_constraints.py::test_resilient_parsing_and_help_bypass_constraints",
           "FAILED tests/test_option_constraints.py::test_invalid_constraint_declarations_rejected"
         ],
-        "summary_line": "6 failed in 0.33s",
-        "raw_output_tail": "E   TypeError: Parameter.__init__() got an unexpected keyword argument 'conflicts_with'\n_____________ test_resilient_parsing_and_help_bypass_constraints ______________\ntests\\test_option_constraints.py:81: in test_resilient_parsing_and_help_bypass_constraints\n    @click.option(\"--ssl-key\", requires=\"ssl_cert\")\n     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\decorators.py:370: in decorator\n    _param_memo(f, cls(param_decls, **attrs))\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\core.py:3154: in __init__\n    super().__init__(\nE   TypeError: Parameter.__init__() got an unexpected keyword argument 'requires'\n________________ test_invalid_constraint_declarations_rejected ________________\ntests\\test_option_constraints.py:95: in test_invalid_constraint_declarations_rejected\n    click.Option([\"--foo\"], requires=\"foo\")\nsrc\\click\\core.py:3154: in __init__\n    super().__init__(\nE   TypeError: Parameter.__init__() got an unexpected keyword argument 'requires'\n=========================== short test summary info ===========================\nFAILED tests/test_option_constraints.py::test_option_requires_satisfied_and_missing\nFAILED tests/test_option_constraints.py::test_option_conflicts_with_cli_and_env\nFAILED tests/test_option_constraints.py::test_mutually_exclusive_groups_enforced\nFAILED tests/test_option_constraints.py::test_bool_flag_false_does_not_conflict\nFAILED tests/test_option_constraints.py::test_resilient_parsing_and_help_bypass_constraints\nFAILED tests/test_option_constraints.py::test_invalid_constraint_declarations_rejected\n6 failed in 0.33s"
+        "summary_line": "6 failed in 0.48s",
+        "raw_output_tail": "E   TypeError: Parameter.__init__() got an unexpected keyword argument 'conflicts_with'\n_____________ test_resilient_parsing_and_help_bypass_constraints ______________\ntests\\test_option_constraints.py:81: in test_resilient_parsing_and_help_bypass_constraints\n    @click.option(\"--ssl-key\", requires=\"ssl_cert\")\n     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\decorators.py:370: in decorator\n    _param_memo(f, cls(param_decls, **attrs))\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\core.py:3154: in __init__\n    super().__init__(\nE   TypeError: Parameter.__init__() got an unexpected keyword argument 'requires'\n________________ test_invalid_constraint_declarations_rejected ________________\ntests\\test_option_constraints.py:95: in test_invalid_constraint_declarations_rejected\n    click.Option([\"--foo\"], requires=\"foo\")\nsrc\\click\\core.py:3154: in __init__\n    super().__init__(\nE   TypeError: Parameter.__init__() got an unexpected keyword argument 'requires'\n=========================== short test summary info ===========================\nFAILED tests/test_option_constraints.py::test_option_requires_satisfied_and_missing\nFAILED tests/test_option_constraints.py::test_option_conflicts_with_cli_and_env\nFAILED tests/test_option_constraints.py::test_mutually_exclusive_groups_enforced\nFAILED tests/test_option_constraints.py::test_bool_flag_false_does_not_conflict\nFAILED tests/test_option_constraints.py::test_resilient_parsing_and_help_bypass_constraints\nFAILED tests/test_option_constraints.py::test_invalid_constraint_declarations_rejected\n6 failed in 0.48s"
       },
       "baseline_intended_failure": true,
       "oracle_feature_tests": {
@@ -393,8 +393,8 @@
         "deselected": 0,
         "returncode": 0,
         "failure_reasons": [],
-        "summary_line": "858 passed in 1.28s",
-        "raw_output_tail": "........................................................................ [  8%]\n........................................................................ [ 16%]\n........................................................................ [ 25%]\n........................................................................ [ 33%]\n........................................................................ [ 41%]\n........................................................................ [ 50%]\n........................................................................ [ 58%]\n........................................................................ [ 67%]\n........................................................................ [ 75%]\n........................................................................ [ 83%]\n........................................................................ [ 92%]\n..................................................................       [100%]\n858 passed in 1.28s"
+        "summary_line": "858 passed in 1.53s",
+        "raw_output_tail": "........................................................................ [  8%]\n........................................................................ [ 16%]\n........................................................................ [ 25%]\n........................................................................ [ 33%]\n........................................................................ [ 41%]\n........................................................................ [ 50%]\n........................................................................ [ 58%]\n........................................................................ [ 67%]\n........................................................................ [ 75%]\n........................................................................ [ 83%]\n........................................................................ [ 92%]\n..................................................................       [100%]\n858 passed in 1.53s"
       },
       "harbor_lint_passed": true,
       "harbor_lint_findings": [],
@@ -588,8 +588,8 @@
           "FAILED tests/test_context_profiles.py::test_profile_unknown_and_cycle_errors",
           "FAILED tests/test_context_profiles.py::test_runtime_apply_profile_switches_defaults"
         ],
-        "summary_line": "4 failed in 0.12s",
-        "raw_output_tail": "________________ test_profile_inheritance_and_group_resolution ________________\ntests\\test_context_profiles.py:32: in test_profile_inheritance_and_group_resolution\n    assert res.exit_code == 0\nE   assert 1 == 0\nE    +  where 1 = <Result TypeError(\"Context.__init__() got an unexpected keyword argument 'profiles'\")>.exit_code\n____________ test_profile_precedence_with_cli_env_and_default_map _____________\ntests\\test_context_profiles.py:55: in test_profile_precedence_with_cli_env_and_default_map\n    assert cli_override.exit_code == 0\nE   assert 1 == 0\nE    +  where 1 = <Result TypeError(\"Context.__init__() got an unexpected keyword argument 'profiles'\")>.exit_code\n____________________ test_profile_unknown_and_cycle_errors ____________________\ntests\\test_context_profiles.py:76: in test_profile_unknown_and_cycle_errors\n    click.Context(cmd, profiles={\"dev\": {}}, active_profile=\"missing\")\nE   TypeError: Context.__init__() got an unexpected keyword argument 'profiles'\n________________ test_runtime_apply_profile_switches_defaults _________________\ntests\\test_context_profiles.py:97: in test_runtime_apply_profile_switches_defaults\n    with click.Context(cmd, profiles=profiles, active_profile=\"dev\") as ctx:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: Context.__init__() got an unexpected keyword argument 'profiles'\n=========================== short test summary info ===========================\nFAILED tests/test_context_profiles.py::test_profile_inheritance_and_group_resolution\nFAILED tests/test_context_profiles.py::test_profile_precedence_with_cli_env_and_default_map\nFAILED tests/test_context_profiles.py::test_profile_unknown_and_cycle_errors\nFAILED tests/test_context_profiles.py::test_runtime_apply_profile_switches_defaults\n4 failed in 0.12s"
+        "summary_line": "4 failed in 0.18s",
+        "raw_output_tail": "________________ test_profile_inheritance_and_group_resolution ________________\ntests\\test_context_profiles.py:32: in test_profile_inheritance_and_group_resolution\n    assert res.exit_code == 0\nE   assert 1 == 0\nE    +  where 1 = <Result TypeError(\"Context.__init__() got an unexpected keyword argument 'profiles'\")>.exit_code\n____________ test_profile_precedence_with_cli_env_and_default_map _____________\ntests\\test_context_profiles.py:55: in test_profile_precedence_with_cli_env_and_default_map\n    assert cli_override.exit_code == 0\nE   assert 1 == 0\nE    +  where 1 = <Result TypeError(\"Context.__init__() got an unexpected keyword argument 'profiles'\")>.exit_code\n____________________ test_profile_unknown_and_cycle_errors ____________________\ntests\\test_context_profiles.py:76: in test_profile_unknown_and_cycle_errors\n    click.Context(cmd, profiles={\"dev\": {}}, active_profile=\"missing\")\nE   TypeError: Context.__init__() got an unexpected keyword argument 'profiles'\n________________ test_runtime_apply_profile_switches_defaults _________________\ntests\\test_context_profiles.py:97: in test_runtime_apply_profile_switches_defaults\n    with click.Context(cmd, profiles=profiles, active_profile=\"dev\") as ctx:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: Context.__init__() got an unexpected keyword argument 'profiles'\n=========================== short test summary info ===========================\nFAILED tests/test_context_profiles.py::test_profile_inheritance_and_group_resolution\nFAILED tests/test_context_profiles.py::test_profile_precedence_with_cli_env_and_default_map\nFAILED tests/test_context_profiles.py::test_profile_unknown_and_cycle_errors\nFAILED tests/test_context_profiles.py::test_runtime_apply_profile_switches_defaults\n4 failed in 0.18s"
       },
       "baseline_intended_failure": true,
       "oracle_feature_tests": {
@@ -601,8 +601,8 @@
         "deselected": 0,
         "returncode": 0,
         "failure_reasons": [],
-        "summary_line": "4 passed in 0.03s",
-        "raw_output_tail": "....                                                                     [100%]\n4 passed in 0.03s"
+        "summary_line": "4 passed in 0.05s",
+        "raw_output_tail": "....                                                                     [100%]\n4 passed in 0.05s"
       },
       "oracle_regression_tests": {
         "phase": "oracle_regression_tests",
@@ -613,8 +613,8 @@
         "deselected": 0,
         "returncode": 0,
         "failure_reasons": [],
-        "summary_line": "185 passed in 0.44s",
-        "raw_output_tail": "........................................................................ [ 38%]\n........................................................................ [ 77%]\n.........................................                                [100%]\n185 passed in 0.44s"
+        "summary_line": "185 passed in 0.47s",
+        "raw_output_tail": "........................................................................ [ 38%]\n........................................................................ [ 77%]\n.........................................                                [100%]\n185 passed in 0.47s"
       },
       "harbor_lint_passed": true,
       "harbor_lint_findings": [],
@@ -666,7 +666,7 @@
         "returncode": 1,
         "failed_tests": 1,
         "passed_tests": 3,
-        "summary_line": "1 failed, 3 passed in 0.12s"
+        "summary_line": "1 failed, 3 passed in 0.34s"
       },
       "repeatability_verified": true,
       "quality_gate_passed": true,
@@ -697,8 +697,8 @@
           "FAILED tests/test_layered_config.py::test_layered_config_error_handling_and_missing_ok",
           "FAILED tests/test_layered_config.py::test_layered_config_binds_to_click_default_map"
         ],
-        "summary_line": "4 failed in 0.14s",
-        "raw_output_tail": "    result = click.load_layered_config(\n             ^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\__init__.py:144: in __getattr__\n    raise AttributeError(name)\nE   AttributeError: load_layered_config\n______________ test_layered_config_error_handling_and_missing_ok ______________\ntests\\test_layered_config.py:43: in test_layered_config_error_handling_and_missing_ok\n    click.load_layered_config([missing], missing_ok=False)\n    ^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\__init__.py:144: in __getattr__\n    raise AttributeError(name)\nE   AttributeError: load_layered_config\n_______________ test_layered_config_binds_to_click_default_map ________________\ntests\\test_layered_config.py:62: in test_layered_config_binds_to_click_default_map\n    cfg = click.load_layered_config([base, proj])\n          ^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\__init__.py:144: in __getattr__\n    raise AttributeError(name)\nE   AttributeError: load_layered_config\n=========================== short test summary info ===========================\nFAILED tests/test_layered_config.py::test_layered_toml_and_json_deep_merge_and_origins\nFAILED tests/test_layered_config.py::test_layered_config_list_append_and_section\nFAILED tests/test_layered_config.py::test_layered_config_error_handling_and_missing_ok\nFAILED tests/test_layered_config.py::test_layered_config_binds_to_click_default_map\n4 failed in 0.14s"
+        "summary_line": "4 failed in 0.23s",
+        "raw_output_tail": "    result = click.load_layered_config(\n             ^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\__init__.py:144: in __getattr__\n    raise AttributeError(name)\nE   AttributeError: load_layered_config\n______________ test_layered_config_error_handling_and_missing_ok ______________\ntests\\test_layered_config.py:43: in test_layered_config_error_handling_and_missing_ok\n    click.load_layered_config([missing], missing_ok=False)\n    ^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\__init__.py:144: in __getattr__\n    raise AttributeError(name)\nE   AttributeError: load_layered_config\n_______________ test_layered_config_binds_to_click_default_map ________________\ntests\\test_layered_config.py:62: in test_layered_config_binds_to_click_default_map\n    cfg = click.load_layered_config([base, proj])\n          ^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc\\click\\__init__.py:144: in __getattr__\n    raise AttributeError(name)\nE   AttributeError: load_layered_config\n=========================== short test summary info ===========================\nFAILED tests/test_layered_config.py::test_layered_toml_and_json_deep_merge_and_origins\nFAILED tests/test_layered_config.py::test_layered_config_list_append_and_section\nFAILED tests/test_layered_config.py::test_layered_config_error_handling_and_missing_ok\nFAILED tests/test_layered_config.py::test_layered_config_binds_to_click_default_map\n4 failed in 0.23s"
       },
       "baseline_intended_failure": true,
       "oracle_feature_tests": {
@@ -710,8 +710,8 @@
         "deselected": 0,
         "returncode": 0,
         "failure_reasons": [],
-        "summary_line": "4 passed in 0.06s",
-        "raw_output_tail": "....                                                                     [100%]\n4 passed in 0.06s"
+        "summary_line": "4 passed in 0.07s",
+        "raw_output_tail": "....                                                                     [100%]\n4 passed in 0.07s"
       },
       "oracle_regression_tests": {
         "phase": "oracle_regression_tests",
@@ -722,8 +722,8 @@
         "deselected": 0,
         "returncode": 0,
         "failure_reasons": [],
-        "summary_line": "53 passed, 5 skipped in 0.32s",
-        "raw_output_tail": ".....................................................sssss               [100%]\n53 passed, 5 skipped in 0.32s"
+        "summary_line": "53 passed, 5 skipped in 0.34s",
+        "raw_output_tail": ".....................................................sssss               [100%]\n53 passed, 5 skipped in 0.34s"
       },
       "harbor_lint_passed": true,
       "harbor_lint_findings": [],
