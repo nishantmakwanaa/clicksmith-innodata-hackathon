@@ -34,9 +34,11 @@ clicksmith-innodata-hackathon/
 ├── docs/
 │   ├── DEMO_GUIDE.md
 │   ├── SOLUTION_DECK_DRAFT.md
+│   ├── demo/                     # Live demo MP4 recorder (record_demo_video.py)
 │   └── solution_deck/            # Editable deck metadata, chart assets, build_deck.py & verify_pdf.py
 └── submission/
-    └── ClickSmith_Solution_Deck.pdf
+    ├── ClickSmith_Solution_Deck.pdf
+    └── ClickSmith_Demo_Video.mp4
 ```
 
 ## Prerequisites & Setup
@@ -105,16 +107,24 @@ See [docs/DEMO_GUIDE.md](./docs/DEMO_GUIDE.md) for the full walkthrough.
 - **ClickSmith Project Checks:** `pytest tests -v` (17 passed), `ruff check src tests` (All checks passed), `mypy src` (0 issues across 31 files).
 - **Live Harbor Container Trials (`harbor run -a nop` / `-a oracle`):** **BLOCKED** in this environment because the Windows Docker Desktop service (`com.docker.service` / `dockerDesktopLinuxEngine`) was stopped and requires elevation/desktop session startup. ClickSmith attempted both trials, recorded `status="blocked"` and `reward=None` honestly in [reports/evidence_report.json](./reports/evidence_report.json) and [reports/evidence_report.md](./reports/evidence_report.md), and never fabricated container scores.
 
-## Solution Deck PDF
+## Solution Deck PDF & Demo Video
 
-- **Final PDF:** [submission/ClickSmith_Solution_Deck.pdf](./submission/ClickSmith_Solution_Deck.pdf) (12 slides, `0.200 MB` < 5 MB limit)
-- **Editable Source:** [docs/solution_deck/slides.yaml](./docs/solution_deck/slides.yaml) and [docs/solution_deck/build_deck.py](./docs/solution_deck/build_deck.py)
+- **Solution Deck PDF:** [submission/ClickSmith_Solution_Deck.pdf](./submission/ClickSmith_Solution_Deck.pdf) (12 slides, `0.200 MB` < 5 MB limit)
+- **Editable Deck Source:** [docs/solution_deck/slides.yaml](./docs/solution_deck/slides.yaml) and [docs/solution_deck/build_deck.py](./docs/solution_deck/build_deck.py)
+- **Demo Video (MP4):** [submission/ClickSmith_Demo_Video.mp4](./submission/ClickSmith_Demo_Video.mp4) (`1280x720`, `7.15 MB`, live execution recording of `doctor`, `run-all`, `harbor lint`, `pytest`, `ruff`, `mypy`, and `verify_pdf.py`)
+- **Demo Recorder Script:** [docs/demo/record_demo_video.py](./docs/demo/record_demo_video.py)
 
 Rebuild and verify the PDF from the latest evidence report:
 
 ```powershell
 .\.venv\Scripts\python.exe docs\solution_deck\build_deck.py
 .\.venv\Scripts\python.exe docs\solution_deck\verify_pdf.py
+```
+
+Re-run all commands live and regenerate the demo video (`opencv-python` + `pillow`):
+
+```powershell
+python docs\demo\record_demo_video.py
 ```
 
 ## Troubleshooting
