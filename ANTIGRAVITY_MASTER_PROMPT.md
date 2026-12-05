@@ -283,3 +283,25 @@ Do not stop at scaffolding. Continue until complete or a real external blocker p
 At completion print: changed files; exact commands; source URL and full SHA; actual task count/names; Harbor version; real no-op/oracle results; mutation results; tests and outcomes; blockers; and exact demo sequence.
 
 **Start by inspecting the current workspace and official Harbor v0.25.x installation/docs. Then implement. Make sensible engineering decisions, but never fabricate evidence.**
+
+
+## 18. Mandatory final submission PDF
+
+**You must generate the final solution-deck PDF as part of this project. Do not leave the deliverable as Markdown only.** The hackathon submission form requires a solution deck PDF with a maximum file size of **5 MB**.
+
+After the implementation and validation work is complete:
+
+1. Create a polished, professional solution deck of approximately 10–12 slides, suitable for hackathon judges. Use a consistent visual theme, readable typography, concise explanations, architecture/workflow diagrams, and real screenshots or terminal captures where available.
+2. Cover: title/team, problem, proposed solution, end-to-end workflow, architecture, source repository and pinned baseline, task-generation approach and actual generated tasks, Harbor packaging, validation methodology, actual no-op/oracle and mutation results, demo flow, limitations, and conclusion.
+3. Use the actual project implementation and evidence reports as the source of truth. Do not reuse placeholder claims from the draft deck. Do not invent metrics, task counts, baseline SHAs, Harbor rewards, test results, model usage, or screenshots.
+4. Clearly distinguish completed and verified work from skipped checks, limitations, and external blockers. If a result is unavailable, label it as not run/unverified rather than filling in an expected value.
+5. Generate the PDF from a reproducible source format (for example, Markdown/HTML or a presentation source) and keep that source in the repository, such as `docs/solution_deck/`.
+6. Save the final PDF at **`submission/ClickSmith_Solution_Deck.pdf`** (or another clearly documented path), ensure it opens correctly, has selectable/readable text where appropriate, and is **under 5 MB**.
+7. Add a validation step/script that checks the PDF exists, is non-empty, can be opened/read by a PDF parser, and is below the 5 MB limit. Report the exact file size.
+8. Add the PDF and its editable source files to the repository, unless the repository's size policy or an explicit challenge rule prohibits committing the binary. If it cannot be committed, retain it as a build artifact and clearly state where it was generated.
+9. Update README with the exact PDF path and reproducible build command. Include the final deck in the completion report and provide a direct GitHub file link when available.
+
+Do not generate the final PDF prematurely with fabricated results. Build it after validation so the deck reflects the real state of the solution. If a PDF tool or dependency is unavailable, install/use an appropriate permitted PDF-generation library or report the precise blocker; do not silently omit the PDF deliverable.
+
+Add this item to the Definition of Done:
+- [ ] Final evidence-based solution deck PDF generated, opens successfully, is under 5 MB, and is included in the repository or retained as a clearly identified build artifact.
