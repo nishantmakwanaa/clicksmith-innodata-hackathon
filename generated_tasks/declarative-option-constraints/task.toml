@@ -1,0 +1,41 @@
+schema_version = "1.4"
+source = "https://github.com/pallets/click"
+artifacts = [ "/app",]
+
+[task]
+name = "clicksmith/declarative-option-constraints"
+version = "1.0.0"
+description = "Declarative Option Dependency and Conflict Rules"
+keywords = []
+[[task.authors]]
+name = "ClickSmith"
+
+[metadata]
+author_name = "ClickSmith"
+difficulty = "medium"
+category = "software_engineering"
+tags = [ "python", "click", "feature-development",]
+baseline_sha = "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+patch_sha256 = "272028ea89919d75b4fead5a4b6344773fbaed4cb6ed61b2e2b2f781ab28f631"
+fail_to_pass = [ "test_option_requires_satisfied_and_missing", "test_option_conflicts_with_cli_and_env", "test_mutually_exclusive_groups_enforced", "test_bool_flag_false_does_not_conflict", "test_resilient_parsing_and_help_bypass_constraints", "test_invalid_constraint_declarations_rejected",]
+pass_to_pass = [ "tests/test_options.py", "tests/test_basic.py", "tests/test_info_dict.py",]
+
+[verifier]
+timeout_sec = 900.0
+environment_mode = "separate"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 900.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

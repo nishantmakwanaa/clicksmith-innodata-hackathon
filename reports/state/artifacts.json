@@ -1,0 +1,316 @@
+[
+  {
+    "task_id": "declarative-option-constraints",
+    "spec": {
+      "task_id": "declarative-option-constraints",
+      "title": "Declarative Option Dependency and Conflict Rules",
+      "problem_context": "In Click, option relationships such as dependencies (e.g., '--ssl-key' requires '--ssl-cert') and mutual exclusivity (e.g., '--json' conflicts with '--yaml') must currently be coded imperatively inside each command callback. Add first-class declarative constraint rules to Option and Command.",
+      "expected_behavior": [
+        "Option accepts optional 'requires' and 'conflicts_with' parameter names (a single string or sequence of strings).",
+        "Command accepts optional 'mutually_exclusive_groups' (a sequence of parameter-name sequences).",
+        "During Command.parse_args, active parameters are validated against all declared rules and raise click.UsageError on violation.",
+        "Parameters that retain their implicit default value (ParameterSource.DEFAULT) or boolean flags set to False do not count as active."
+      ],
+      "api_cli_contract": [
+        "click.Option(..., requires: str | Sequence[str] | None = None, conflicts_with: str | Sequence[str] | None = None)",
+        "@click.option(..., requires=..., conflicts_with=...)",
+        "click.Command(..., mutually_exclusive_groups: Sequence[Sequence[str]] | None = None)",
+        "@click.command(..., mutually_exclusive_groups=...)"
+      ],
+      "requirements": [
+        "Normalize string inputs into tuples of parameter names on Option.requires and Option.conflicts_with.",
+        "Validate constraint declarations on Option.__init__ (reject empty names or self-references with ValueError).",
+        "Validate unknown constraint target names during Command.parse_args and raise UsageError.",
+        "Raise click.UsageError (via ctx.fail) when a required dependency is inactive or conflicting/mutually exclusive options are both active."
+      ],
+      "constraints": [
+        "Skip constraint enforcement when ctx.resilient_parsing is True (e.g., shell completion).",
+        "Eager options such as --help must continue to work even when conflicting or incomplete options are passed.",
+        "Do not modify the keys returned by Option.to_info_dict() or Command.to_info_dict()."
+      ],
+      "edge_cases": [
+        "Options populated from ENVIRONMENT or DEFAULT_MAP count as active; DEFAULT values do not.",
+        "Paired boolean flags (--flag/--no-flag) set to False are not treated as active.",
+        "Symmetric conflicts declared on only one side must still trigger UsageError."
+      ],
+      "compatibility": [
+        "All existing Click Option, Command, and Group behaviors without constraints remain unchanged."
+      ],
+      "non_goals": [
+        "Do not alter Option.to_info_dict() or Command.to_info_dict() output schemas.",
+        "Do not add cross-command constraints between parent Group and child Command."
+      ],
+      "acceptance_criteria": [
+        "Providing an option with an unmet 'requires' target raises UsageError naming both parameters.",
+        "Providing two conflicting or mutually exclusive options raises UsageError.",
+        "Eager --help and resilient_parsing=True bypass constraint failures.",
+        "Existing Click options without constraints behave identically to baseline."
+      ],
+      "examples": [
+        "```python",
+        "@click.command()",
+        "@click.option('--ssl-cert')",
+        "@click.option('--ssl-key', requires='ssl_cert')",
+        "@click.option('--json-out', 'json_out', is_flag=True, conflicts_with='yaml_out')",
+        "@click.option('--yaml-out', 'yaml_out', is_flag=True)",
+        "def cli(ssl_cert, ssl_key, json_out, yaml_out): ...",
+        "```"
+      ]
+    },
+    "reference_patch": "diff --git a/src/click/core.py b/src/click/core.py\n--- a/src/click/core.py\n+++ b/src/click/core.py\n@@ -1055,6 +1055,7 @@\n     no_args_is_help: bool\n     hidden: bool\n     deprecated: bool | str\n+    mutually_exclusive_groups: tuple[tuple[str, ...], ...]\n \n     def __init__(\n         self,\n@@ -1070,6 +1071,7 @@\n         no_args_is_help: bool = False,\n         hidden: bool = False,\n         deprecated: bool | str = False,\n+        mutually_exclusive_groups: cabc.Sequence[cabc.Sequence[str]] | None = None,\n     ) -> None:\n         #: the name the command thinks it has.  Upon registering a command\n         #: on a :class:`Group` the group will default the command name\n@@ -1099,6 +1101,9 @@\n         self.no_args_is_help = no_args_is_help\n         self.hidden = hidden\n         self.deprecated = deprecated\n+        self.mutually_exclusive_groups = tuple(\n+            tuple(group) for group in (mutually_exclusive_groups or ())\n+        )\n \n     def to_info_dict(self, ctx: Context) -> dict[str, t.Any]:\n         return {\n@@ -1416,9 +1421,59 @@\n                 ).format(args=\" \".join(map(str, args)))\n             )\n \n+        if not ctx.resilient_parsing:\n+            self._validate_parameter_constraints(ctx)\n+\n         ctx.args = args\n         ctx._opt_prefixes.update(parser._opt_prefixes)\n         return args\n+\n+    def _validate_parameter_constraints(self, ctx: Context) -> None:\n+        params_by_name: dict[str, Parameter] = {\n+            p.name: p for p in self.get_params(ctx) if p.name is not None\n+        }\n+\n+        def _is_active(param_name: str) -> bool:\n+            param = params_by_name.get(param_name)\n+            if param is None:\n+                return False\n+            source = ctx.get_parameter_source(param_name)\n+            if source is None or source == ParameterSource.DEFAULT:\n+                return False\n+            value = ctx.params.get(param_name)\n+            if isinstance(param, Option) and param.is_bool_flag:\n+                return bool(value)\n+            return value is not None\n+\n+        for param in self.get_params(ctx):\n+            if not isinstance(param, Option) or param.name is None:\n+                continue\n+            for target in (*param.requires, *param.conflicts_with):\n+                if target not in params_by_name:\n+                    ctx.fail(\n+                        f\"Option '{param.name}' references unknown parameter '{target}'.\"\n+                    )\n+            if not _is_active(param.name):\n+                continue\n+            for req in param.requires:\n+                if not _is_active(req):\n+                    ctx.fail(f\"Option '{param.name}' requires '{req}'.\")\n+            for conflict in param.conflicts_with:\n+                if _is_active(conflict):\n+                    ctx.fail(\n+                        f\"Option '{param.name}' cannot be used together with '{conflict}'.\"\n+                    )\n+\n+        for group in self.mutually_exclusive_groups:\n+            for member in group:\n+                if member not in params_by_name:\n+                    ctx.fail(\n+                        f\"Mutually exclusive group references unknown parameter '{member}'.\"\n+                    )\n+            active = [name for name in group if _is_active(name)]\n+            if len(active) > 1:\n+                joined = \", \".join(repr(n) for n in active)\n+                ctx.fail(f\"Options {joined} are mutually exclusive.\")\n \n     def invoke(self, ctx: Context) -> t.Any:\n         \"\"\"Given a context, this invokes the attached callback (if it exists)\n@@ -3129,6 +3184,8 @@\n     show_default: bool | str | None\n     show_choices: bool\n     show_envvar: bool\n+    requires: tuple[str, ...]\n+    conflicts_with: tuple[str, ...]\n \n     def __init__(\n         self,\n@@ -3149,6 +3206,8 @@\n         show_choices: bool = True,\n         show_envvar: bool = False,\n         deprecated: bool | str = False,\n+        requires: str | cabc.Sequence[str] | None = None,\n+        conflicts_with: str | cabc.Sequence[str] | None = None,\n         **attrs: t.Any,\n     ) -> None:\n         super().__init__(\n@@ -3203,9 +3262,35 @@\n         self.show_default = show_default\n         self.show_choices = show_choices\n         self.show_envvar = show_envvar\n+        self.requires = self._normalize_constraint_names(requires, 'requires')\n+        self.conflicts_with = self._normalize_constraint_names(\n+            conflicts_with, 'conflicts_with'\n+        )\n \n         # Phase 5: validate. Raises on illegal kwarg combinations.\n         self._validate(prompt, deprecated)\n+        if self.name is not None and (\n+            self.name in self.requires or self.name in self.conflicts_with\n+        ):\n+            raise ValueError(\n+                f\"Option '{self.name}' cannot declare a constraint on itself.\"\n+            )\n+\n+    @staticmethod\n+    def _normalize_constraint_names(\n+        names: str | cabc.Sequence[str] | None, field_name: str\n+    ) -> tuple[str, ...]:\n+        if names is None:\n+            return ()\n+        items = (names,) if isinstance(names, str) else tuple(names)\n+        cleaned: list[str] = []\n+        for item in items:\n+            if not isinstance(item, str) or not item.strip():\n+                raise ValueError(\n+                    f\"'{field_name}' entries must be non-empty parameter names.\"\n+                )\n+            cleaned.append(item.strip())\n+        return tuple(cleaned)\n \n     @property\n     def is_bool_flag(self) -> bool:\n",
+    "patch_sha256": "272028ea89919d75b4fead5a4b6344773fbaed4cb6ed61b2e2b2f781ab28f631",
+    "feature_test_relpath": "tests/test_option_constraints.py",
+    "feature_test_content": "import pytest\n\nimport click\n\n\ndef test_option_requires_satisfied_and_missing(runner):\n    @click.command()\n    @click.option(\"--ssl-cert\")\n    @click.option(\"--ssl-key\", requires=\"ssl_cert\")\n    def cli(ssl_cert, ssl_key):\n        click.echo(f\"{ssl_cert}:{ssl_key}\")\n\n    bad = runner.invoke(cli, [\"--ssl-key\", \"key.pem\"])\n    assert bad.exit_code == 2\n    assert \"requires\" in bad.output\n    assert \"ssl_cert\" in bad.output\n\n    good = runner.invoke(cli, [\"--ssl-cert\", \"cert.pem\", \"--ssl-key\", \"key.pem\"])\n    assert good.exit_code == 0\n    assert good.output.strip() == \"cert.pem:key.pem\"\n\n\ndef test_option_conflicts_with_cli_and_env(runner):\n    @click.command()\n    @click.option(\"--json-out\", is_flag=True, conflicts_with=[\"yaml_out\"])\n    @click.option(\"--yaml-out\", is_flag=True, envvar=\"TEST_YAML_OUT\")\n    def cli(json_out, yaml_out):\n        click.echo(f\"json={json_out},yaml={yaml_out}\")\n\n    conflict = runner.invoke(cli, [\"--json-out\", \"--yaml-out\"])\n    assert conflict.exit_code == 2\n    assert \"cannot be used together\" in conflict.output\n\n    env_conflict = runner.invoke(cli, [\"--json-out\"], env={\"TEST_YAML_OUT\": \"1\"})\n    assert env_conflict.exit_code == 2\n    assert \"cannot be used together\" in env_conflict.output\n\n    ok = runner.invoke(cli, [\"--json-out\"])\n    assert ok.exit_code == 0\n\n\ndef test_mutually_exclusive_groups_enforced(runner):\n    @click.command(mutually_exclusive_groups=[[\"fast\", \"accurate\", \"balanced\"]])\n    @click.option(\"--fast\", is_flag=True)\n    @click.option(\"--accurate\", is_flag=True)\n    @click.option(\"--balanced\", is_flag=True)\n    def cli(fast, accurate, balanced):\n        click.echo(\"ok\")\n\n    res = runner.invoke(cli, [\"--fast\", \"--accurate\"])\n    assert res.exit_code == 2\n    assert \"mutually exclusive\" in res.output\n\n    single = runner.invoke(cli, [\"--balanced\"])\n    assert single.exit_code == 0\n\n\ndef test_bool_flag_false_does_not_conflict(runner):\n    @click.command()\n    @click.option(\"--cache/--no-cache\", default=True, conflicts_with=\"offline\")\n    @click.option(\"--offline\", is_flag=True)\n    def cli(cache, offline):\n        click.echo(f\"{cache}:{offline}\")\n\n    # Default --cache was not explicitly passed, so --offline is allowed.\n    res1 = runner.invoke(cli, [\"--offline\"])\n    assert res1.exit_code == 0\n\n    # Explicitly disabling --no-cache sets bool flag False, so --offline is allowed.\n    res2 = runner.invoke(cli, [\"--no-cache\", \"--offline\"])\n    assert res2.exit_code == 0\n\n    # Explicitly enabling --cache conflicts with --offline.\n    res3 = runner.invoke(cli, [\"--cache\", \"--offline\"])\n    assert res3.exit_code == 2\n\n\ndef test_resilient_parsing_and_help_bypass_constraints(runner):\n    @click.command()\n    @click.option(\"--ssl-cert\")\n    @click.option(\"--ssl-key\", requires=\"ssl_cert\")\n    def cli(ssl_cert, ssl_key):\n        click.echo(\"ok\")\n\n    help_res = runner.invoke(cli, [\"--ssl-key\", \"k.pem\", \"--help\"])\n    assert help_res.exit_code == 0\n    assert \"Show this message and exit.\" in help_res.output\n\n    with cli.make_context(\"cli\", [\"--ssl-key\", \"k.pem\"], resilient_parsing=True) as ctx:\n        assert ctx.params[\"ssl_key\"] == \"k.pem\"\n\n\ndef test_invalid_constraint_declarations_rejected(runner):\n    with pytest.raises(ValueError, match=\"cannot declare a constraint on itself\"):\n        click.Option([\"--foo\"], requires=\"foo\")\n\n    with pytest.raises(ValueError, match=\"non-empty\"):\n        click.Option([\"--foo\"], conflicts_with=[\"\"])\n\n    @click.command()\n    @click.option(\"--foo\", requires=\"missing_param\")\n    def cli(foo):\n        pass\n\n    res = runner.invoke(cli, [\"--foo\", \"1\"])\n    assert res.exit_code == 2\n    assert \"unknown parameter\" in res.output\n",
+    "tests": {
+      "fail_to_pass_file": "tests/test_option_constraints.py",
+      "fail_to_pass_tests": [
+        "test_option_requires_satisfied_and_missing",
+        "test_option_conflicts_with_cli_and_env",
+        "test_mutually_exclusive_groups_enforced",
+        "test_bool_flag_false_does_not_conflict",
+        "test_resilient_parsing_and_help_bypass_constraints",
+        "test_invalid_constraint_declarations_rejected"
+      ],
+      "pass_to_pass_files": [
+        "tests/test_options.py",
+        "tests/test_basic.py",
+        "tests/test_info_dict.py"
+      ]
+    },
+    "mutation_target_file": "src/click/core.py",
+    "mutation_description": "Disable Command._validate_parameter_constraints invocation during parse_args",
+    "mutation_find": "        if not ctx.resilient_parsing:\n            self._validate_parameter_constraints(ctx)",
+    "mutation_replace": "        if False and not ctx.resilient_parsing:\n            self._validate_parameter_constraints(ctx)"
+  },
+  {
+    "task_id": "command-lifecycle-hooks",
+    "spec": {
+      "task_id": "command-lifecycle-hooks",
+      "title": "Structured Command Lifecycle Events and Hooks",
+      "problem_context": "Click offers Group.result_callback (which runs only after Group subcommands) and Context.call_on_close (cleanup without execution metadata). Add structured before_invoke, after_invoke, and on_error lifecycle hooks with LifecycleEvent payloads for both Command and Group invocations.",
+      "expected_behavior": [
+        "Provide click.LifecycleEvent carrying phase, command, ctx, params, result, error, and duration_ms.",
+        "Provide Command.add_lifecycle_hook(phase, callback) plus @cmd.before_invoke(), @cmd.after_invoke(), and @cmd.on_error() decorators.",
+        "Provide Context.add_lifecycle_hook(phase, callback, propagate=False) so parent contexts can observe child command invocations when propagate=True.",
+        "Hooks execute deterministically in registration order during Command.invoke."
+      ],
+      "api_cli_contract": [
+        "click.LifecycleEvent(phase, command, ctx, params, result=None, error=None, duration_ms=None)",
+        "Command.add_lifecycle_hook(phase: Literal['before_invoke', 'after_invoke', 'on_error'], callback)",
+        "Command.before_invoke() / Command.after_invoke() / Command.on_error()",
+        "Context.add_lifecycle_hook(phase, callback, propagate: bool = False)"
+      ],
+      "requirements": [
+        "Reject unsupported lifecycle phase names with ValueError.",
+        "Invoke 'before_invoke' hooks before self.callback executes.",
+        "Invoke 'after_invoke' hooks with the callback return value and elapsed duration_ms >= 0.0.",
+        "Invoke 'on_error' hooks with the raised BaseException and duration_ms, then re-raise the original exception."
+      ],
+      "constraints": [
+        "Preserve existing Group.result_callback and Context.call_on_close behavior.",
+        "Keep 'import click' lightweight without adding disallowed eager top-level stdlib imports."
+      ],
+      "edge_cases": [
+        "Propagated hooks registered on a parent Group context must fire for invoked subcommands.",
+        "Non-propagated context hooks fire only for the context they are registered on.",
+        "Commands with callback=None still fire before_invoke and after_invoke cleanly."
+      ],
+      "compatibility": [
+        "Commands without lifecycle hooks behave identically to baseline."
+      ],
+      "non_goals": [
+        "Do not replace or alter Group.result_callback or Context.call_on_close semantics.",
+        "Do not import heavy stdlib modules eagerly in click/__init__.py."
+      ],
+      "acceptance_criteria": [
+        "before_invoke hooks execute in registration order before the command callback.",
+        "after_invoke hooks receive result and non-negative duration_ms after callback returns.",
+        "on_error hooks receive the raised exception and re-raise the original exception.",
+        "Propagated Context hooks fire for nested subcommand invocations."
+      ],
+      "examples": [
+        "```python",
+        "events = []",
+        "@click.command()",
+        "def ping(): return 'pong'",
+        "@ping.after_invoke()",
+        "def record(event): events.append((event.phase, event.result))",
+        "```"
+      ]
+    },
+    "reference_patch": "diff --git a/src/click/core.py b/src/click/core.py\n--- a/src/click/core.py\n+++ b/src/click/core.py\n@@ -231,6 +231,44 @@\n     \"\"\"Used a default provided by :attr:`Context.default_map`.\"\"\"\n     DEFAULT = enum.auto()\n     \"\"\"Used the default specified by the parameter.\"\"\"\n+\n+\n+class LifecycleEvent:\n+    \"\"\"Structured event payload delivered to command lifecycle hooks.\"\"\"\n+\n+    __slots__ = (\n+        \"phase\",\n+        \"command\",\n+        \"ctx\",\n+        \"params\",\n+        \"result\",\n+        \"error\",\n+        \"duration_ms\",\n+    )\n+\n+    def __init__(\n+        self,\n+        phase: t.Literal[\"before_invoke\", \"after_invoke\", \"on_error\"],\n+        command: Command,\n+        ctx: Context,\n+        params: dict[str, t.Any],\n+        result: t.Any = None,\n+        error: BaseException | None = None,\n+        duration_ms: float | None = None,\n+    ) -> None:\n+        self.phase = phase\n+        self.command = command\n+        self.ctx = ctx\n+        self.params = params\n+        self.result = result\n+        self.error = error\n+        self.duration_ms = duration_ms\n+\n+    def __repr__(self) -> str:\n+        return (\n+            f\"<LifecycleEvent phase={self.phase!r} \"\n+            f\"command={self.command.name!r} duration_ms={self.duration_ms!r}>\"\n+        )\n \n \n class Context:\n@@ -360,6 +398,7 @@\n     color: bool | None\n     show_default: bool | None\n     _close_callbacks: list[t.Callable[[], t.Any]]\n+    _lifecycle_hooks: list[tuple[str, t.Callable[[LifecycleEvent], t.Any], bool]]\n     _depth: int\n     _parameter_source: dict[str, ParameterSource]\n     _param_default_explicit: dict[str, bool]\n@@ -531,6 +570,11 @@\n         self.show_default = show_default\n \n         self._close_callbacks = []\n+        self._lifecycle_hooks = [\n+            (phase, cb, True)\n+            for phase, cb, prop in getattr(parent, '_lifecycle_hooks', [])\n+            if prop\n+        ]\n         self._depth = 0\n         self._parameter_source = {}\n         # Tracks whether the option that currently owns each parameter slot in\n@@ -700,6 +744,18 @@\n         .. versionadded:: 8.0\n         \"\"\"\n         return self._exit_stack.enter_context(context_manager)\n+\n+    def add_lifecycle_hook(\n+        self,\n+        phase: t.Literal[\"before_invoke\", \"after_invoke\", \"on_error\"],\n+        callback: t.Callable[[LifecycleEvent], t.Any],\n+        *,\n+        propagate: bool = False,\n+    ) -> t.Callable[[LifecycleEvent], t.Any]:\n+        if phase not in (\"before_invoke\", \"after_invoke\", \"on_error\"):\n+            raise ValueError(f\"Unsupported lifecycle phase: {phase!r}\")\n+        self._lifecycle_hooks.append((phase, callback, propagate))\n+        return callback\n \n     def call_on_close(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:\n         \"\"\"Register a function to be called when the context tears down.\n@@ -1099,6 +1155,11 @@\n         self.no_args_is_help = no_args_is_help\n         self.hidden = hidden\n         self.deprecated = deprecated\n+        self._lifecycle_hooks: dict[str, list[t.Callable[[LifecycleEvent], t.Any]]] = {\n+            \"before_invoke\": [],\n+            \"after_invoke\": [],\n+            \"on_error\": [],\n+        }\n \n     def to_info_dict(self, ctx: Context) -> dict[str, t.Any]:\n         return {\n@@ -1420,6 +1481,65 @@\n         ctx._opt_prefixes.update(parser._opt_prefixes)\n         return args\n \n+    def add_lifecycle_hook(\n+        self,\n+        phase: t.Literal[\"before_invoke\", \"after_invoke\", \"on_error\"],\n+        callback: t.Callable[[LifecycleEvent], t.Any],\n+    ) -> t.Callable[[LifecycleEvent], t.Any]:\n+        if phase not in self._lifecycle_hooks:\n+            raise ValueError(f\"Unsupported lifecycle phase: {phase!r}\")\n+        self._lifecycle_hooks[phase].append(callback)\n+        return callback\n+\n+    def before_invoke(\n+        self,\n+    ) -> t.Callable[[t.Callable[[LifecycleEvent], t.Any]], t.Callable[[LifecycleEvent], t.Any]]:\n+        def decorator(func: t.Callable[[LifecycleEvent], t.Any]) -> t.Callable[[LifecycleEvent], t.Any]:\n+            return self.add_lifecycle_hook(\"before_invoke\", func)\n+        return decorator\n+\n+    def after_invoke(\n+        self,\n+    ) -> t.Callable[[t.Callable[[LifecycleEvent], t.Any]], t.Callable[[LifecycleEvent], t.Any]]:\n+        def decorator(func: t.Callable[[LifecycleEvent], t.Any]) -> t.Callable[[LifecycleEvent], t.Any]:\n+            return self.add_lifecycle_hook(\"after_invoke\", func)\n+        return decorator\n+\n+    def on_error(\n+        self,\n+    ) -> t.Callable[[t.Callable[[LifecycleEvent], t.Any]], t.Callable[[LifecycleEvent], t.Any]]:\n+        def decorator(func: t.Callable[[LifecycleEvent], t.Any]) -> t.Callable[[LifecycleEvent], t.Any]:\n+            return self.add_lifecycle_hook(\"on_error\", func)\n+        return decorator\n+\n+    def _emit_lifecycle_event(\n+        self,\n+        phase: t.Literal[\"before_invoke\", \"after_invoke\", \"on_error\"],\n+        ctx: Context,\n+        *,\n+        result: t.Any = None,\n+        error: BaseException | None = None,\n+        duration_ms: float | None = None,\n+    ) -> None:\n+        hooks = list(self._lifecycle_hooks.get(phase, ()))\n+        hooks.extend(\n+            cb for hook_phase, cb, _ in getattr(ctx, '_lifecycle_hooks', ())\n+            if hook_phase == phase\n+        )\n+        if not hooks:\n+            return\n+        event = LifecycleEvent(\n+            phase=phase,\n+            command=self,\n+            ctx=ctx,\n+            params=dict(ctx.params),\n+            result=result,\n+            error=error,\n+            duration_ms=duration_ms,\n+        )\n+        for hook in hooks:\n+            hook(event)\n+\n     def invoke(self, ctx: Context) -> t.Any:\n         \"\"\"Given a context, this invokes the attached callback (if it exists)\n         in the right way.\n@@ -1433,8 +1553,30 @@\n             )\n             echo(style(message, fg=\"red\"), err=True)\n \n-        if self.callback is not None:\n-            return ctx.invoke(self.callback, **ctx.params)\n+        has_hooks = bool(\n+            any(self._lifecycle_hooks.values()) or getattr(ctx, '_lifecycle_hooks', ())\n+        )\n+        if not has_hooks:\n+            if self.callback is not None:\n+                return ctx.invoke(self.callback, **ctx.params)\n+            return None\n+\n+        import time\n+        start = time.perf_counter()\n+        self._emit_lifecycle_event(\"before_invoke\", ctx)\n+        try:\n+            rv = (\n+                ctx.invoke(self.callback, **ctx.params)\n+                if self.callback is not None\n+                else None\n+            )\n+        except BaseException as exc:\n+            elapsed = (time.perf_counter() - start) * 1000.0\n+            self._emit_lifecycle_event(\"on_error\", ctx, error=exc, duration_ms=elapsed)\n+            raise\n+        elapsed = (time.perf_counter() - start) * 1000.0\n+        self._emit_lifecycle_event(\"after_invoke\", ctx, result=rv, duration_ms=elapsed)\n+        return rv\n \n     def shell_complete(self, ctx: Context, incomplete: str) -> list[CompletionItem]:\n         \"\"\"Return a list of completions for the incomplete value. Looks\ndiff --git a/src/click/__init__.py b/src/click/__init__.py\n--- a/src/click/__init__.py\n+++ b/src/click/__init__.py\n@@ -12,6 +12,7 @@\n from .core import CommandCollection as CommandCollection\n from .core import Context as Context\n from .core import Group as Group\n+from .core import LifecycleEvent as LifecycleEvent\n from .core import Option as Option\n from .core import Parameter as Parameter\n from .core import ParameterSource as ParameterSource\n",
+    "patch_sha256": "2f7c361754cd9b7c3beec372318f085680e4e1750e9876f95c6eb7d633fe5a7e",
+    "feature_test_relpath": "tests/test_lifecycle_hooks.py",
+    "feature_test_content": "import pytest\n\nimport click\n\n\ndef test_command_before_and_after_invoke_hooks(runner):\n    events = []\n\n    @click.command()\n    @click.option(\"--name\", default=\"world\")\n    def greet(name):\n        events.append((\"callback\", name))\n        click.echo(f\"hello {name}\")\n        return f\"greeted:{name}\"\n\n    @greet.before_invoke()\n    def on_before(event):\n        assert isinstance(event, click.LifecycleEvent)\n        events.append((event.phase, event.command.name, dict(event.params)))\n\n    @greet.after_invoke()\n    def on_after(event):\n        assert event.duration_ms is not None and event.duration_ms >= 0.0\n        events.append((event.phase, event.result))\n\n    res = runner.invoke(greet, [\"--name\", \"click\"])\n    assert res.exit_code == 0\n    assert events[0] == (\"before_invoke\", \"greet\", {\"name\": \"click\"})\n    assert events[1] == (\"callback\", \"click\")\n    assert events[2] == (\"after_invoke\", \"greeted:click\")\n\n\ndef test_command_on_error_hook_receives_and_reraises():\n    seen = []\n\n    @click.command()\n    def fail_cmd():\n        raise RuntimeError(\"boom\")\n\n    @fail_cmd.on_error()\n    def handle_err(event):\n        seen.append((event.phase, type(event.error).__name__, str(event.error), event.duration_ms))\n\n    with pytest.raises(RuntimeError, match=\"boom\"):\n        fail_cmd.main([], standalone_mode=False)\n\n    assert len(seen) == 1\n    assert seen[0][0] == \"on_error\"\n    assert seen[0][1] == \"RuntimeError\"\n    assert seen[0][2] == \"boom\"\n    assert seen[0][3] is not None and seen[0][3] >= 0.0\n\n\ndef test_context_propagated_hooks_across_group_subcommands():\n    phases = []\n\n    @click.group()\n    def cli():\n        pass\n\n    @cli.command()\n    def build():\n        return \"built\"\n\n    with cli.make_context(\"cli\", [\"build\"]) as ctx:\n        ctx.add_lifecycle_hook(\n            \"before_invoke\",\n            lambda ev: phases.append((\"before\", ev.command.name)),\n            propagate=True,\n        )\n        ctx.add_lifecycle_hook(\n            \"after_invoke\",\n            lambda ev: phases.append((\"after\", ev.command.name, ev.result)),\n            propagate=True,\n        )\n        result = cli.invoke(ctx)\n\n    assert result == \"built\"\n    assert (\"before\", \"cli\") in phases\n    assert (\"before\", \"build\") in phases\n    assert (\"after\", \"build\", \"built\") in phases\n\n\ndef test_invalid_lifecycle_phase_rejected():\n    @click.command()\n    def noop():\n        pass\n\n    with pytest.raises(ValueError, match=\"Unsupported lifecycle phase\"):\n        noop.add_lifecycle_hook(\"invalid_phase\", lambda ev: None)  # type: ignore[arg-type]\n\n    with noop.make_context(\"noop\", []) as ctx:\n        with pytest.raises(ValueError, match=\"Unsupported lifecycle phase\"):\n            ctx.add_lifecycle_hook(\"invalid_phase\", lambda ev: None)  # type: ignore[arg-type]\n",
+    "tests": {
+      "fail_to_pass_file": "tests/test_lifecycle_hooks.py",
+      "fail_to_pass_tests": [
+        "test_command_before_and_after_invoke_hooks",
+        "test_command_on_error_hook_receives_and_reraises",
+        "test_context_propagated_hooks_across_group_subcommands",
+        "test_invalid_lifecycle_phase_rejected"
+      ],
+      "pass_to_pass_files": [
+        "tests/test_commands.py",
+        "tests/test_context.py",
+        "tests/test_imports.py"
+      ]
+    },
+    "mutation_target_file": "src/click/core.py",
+    "mutation_description": "Suppress after_invoke lifecycle emission in Command.invoke",
+    "mutation_find": "        self._emit_lifecycle_event(\"after_invoke\", ctx, result=rv, duration_ms=elapsed)",
+    "mutation_replace": "        pass  # mutated: skipped after_invoke emission"
+  },
+  {
+    "task_id": "context-config-profiles",
+    "spec": {
+      "task_id": "context-config-profiles",
+      "title": "Named Configuration Profiles with Inheritance on Context",
+      "problem_context": "Click's Context.default_map accepts a single default mapping, leaving applications to manually implement named environment profiles (e.g., dev, staging, prod), profile inheritance, cycle checks, and runtime profile resolution.",
+      "expected_behavior": [
+        "Context accepts optional 'profiles' (mapping of profile name to default mapping) and 'active_profile' (name of active profile).",
+        "Context.resolve_profile(name) resolves 'extends' inheritance (string or sequence of parent profile names) via recursive deep merge and strips the 'extends' metadata key.",
+        "Context.apply_profile(name, overlay_default_map=True) applies the resolved profile to self.default_map and updates self.active_profile.",
+        "Nested subcommand contexts inherit parent.profiles automatically."
+      ],
+      "api_cli_contract": [
+        "click.Context(..., profiles: Mapping[str, Mapping[str, Any]] | None = None, active_profile: str | None = None)",
+        "Context.resolve_profile(profile_name: str) -> dict[str, Any]",
+        "Context.apply_profile(profile_name: str, *, overlay_default_map: bool = True) -> dict[str, Any]"
+      ],
+      "requirements": [
+        "Deep-merge nested dictionaries across inheritance chains so child profiles override parent keys without wiping sibling nested keys.",
+        "Support both single parent ('extends': 'base') and ordered multi-parent ('extends': ['base', 'eu']) inheritance.",
+        "Raise ValueError when resolving an unknown profile or a cyclic 'extends' chain.",
+        "Preserve Click's ParameterSource precedence: CLI > envvar > profile/default_map > param default."
+      ],
+      "constraints": [
+        "Do not mutate the caller's input 'profiles' or 'default_map' dictionaries.",
+        "Support forwarding 'profiles' and 'active_profile' via Command context_settings."
+      ],
+      "edge_cases": [
+        "When overlay_default_map=True and an explicit default_map is provided alongside active_profile, explicit default_map keys take precedence over profile keys.",
+        "Subcommands receive their sub-mapping from the resolved parent default_map automatically."
+      ],
+      "compatibility": [
+        "Existing Context(default_map=...) behavior without profiles is unchanged."
+      ],
+      "non_goals": [
+        "Do not read external files automatically inside Context.__init__.",
+        "Do not alter ParameterSource precedence (COMMANDLINE > ENVIRONMENT > DEFAULT_MAP)."
+      ],
+      "acceptance_criteria": [
+        "Child profiles inherit and deep-merge nested command defaults from 'extends' parents.",
+        "Unknown profile names and cyclic 'extends' references raise ValueError.",
+        "Explicit CLI arguments and environment variables still override profile defaults.",
+        "Explicit default_map overrides profile values when overlay_default_map=True."
+      ],
+      "examples": [
+        "```python",
+        "profiles = {",
+        "    'base': {'serve': {'host': '127.0.0.1', 'port': 8000}},",
+        "    'prod': {'extends': 'base', 'serve': {'port': 443}},",
+        "}",
+        "@click.group(context_settings={'profiles': profiles, 'active_profile': 'prod'})",
+        "def cli(): pass",
+        "```"
+      ]
+    },
+    "reference_patch": "diff --git a/src/click/core.py b/src/click/core.py\n--- a/src/click/core.py\n+++ b/src/click/core.py\n@@ -347,6 +347,8 @@\n     obj: t.Any\n     _meta: dict[str, t.Any]\n     default_map: cabc.MutableMapping[str, t.Any] | None\n+    profiles: dict[str, dict[str, t.Any]]\n+    active_profile: str | None\n     invoked_subcommand: str | None\n     terminal_width: int | None\n     max_content_width: int | None\n@@ -383,6 +385,8 @@\n         token_normalize_func: t.Callable[[str], str] | None = None,\n         color: bool | None = None,\n         show_default: bool | None = None,\n+        profiles: cabc.Mapping[str, cabc.Mapping[str, t.Any]] | None = None,\n+        active_profile: str | None = None,\n     ) -> None:\n         #: the parent context or `None` if none exists.\n         self.parent = parent\n@@ -419,7 +423,14 @@\n         ):\n             default_map = parent.default_map.get(info_name)\n \n-        self.default_map = default_map\n+        if profiles is None and parent is not None:\n+            self.profiles = {k: dict(v) for k, v in parent.profiles.items()}\n+        else:\n+            self.profiles = {k: dict(v) for k, v in (profiles or {}).items()}\n+        self.active_profile = active_profile\n+        self.default_map = dict(default_map) if default_map is not None else None\n+        if active_profile is not None:\n+            self.apply_profile(active_profile, overlay_default_map=True)\n \n         #: This flag indicates if a subcommand is going to be executed. A\n         #: group callback can use this information to figure out if it's\n@@ -784,6 +795,63 @@\n         if rv is None:\n             self.obj = rv = object_type()\n         return rv\n+\n+    @staticmethod\n+    def _deep_merge_dicts(\n+        base: cabc.Mapping[str, t.Any],\n+        override: cabc.Mapping[str, t.Any],\n+    ) -> dict[str, t.Any]:\n+        merged: dict[str, t.Any] = {\n+            k: (dict(v) if isinstance(v, cabc.Mapping) else v)\n+            for k, v in base.items()\n+        }\n+        for key, value in override.items():\n+            if isinstance(value, cabc.Mapping) and isinstance(\n+                merged.get(key), cabc.Mapping\n+            ):\n+                merged[key] = Context._deep_merge_dicts(merged[key], value)\n+            elif isinstance(value, cabc.Mapping):\n+                merged[key] = Context._deep_merge_dicts({}, value)\n+            else:\n+                merged[key] = value\n+        return merged\n+\n+    def resolve_profile(\n+        self,\n+        profile_name: str,\n+        _seen: tuple[str, ...] = (),\n+    ) -> dict[str, t.Any]:\n+        if profile_name in _seen:\n+            cycle = \" -> \".join([*_seen, profile_name])\n+            raise ValueError(f\"Cyclic profile inheritance detected: {cycle}\")\n+        if profile_name not in self.profiles:\n+            raise ValueError(f\"Unknown configuration profile: {profile_name!r}\")\n+        raw = dict(self.profiles[profile_name])\n+        extends = raw.pop(\"extends\", None)\n+        resolved: dict[str, t.Any] = {}\n+        if extends is not None:\n+            parents = [extends] if isinstance(extends, str) else list(extends)\n+            for parent_name in parents:\n+                parent_resolved = self.resolve_profile(\n+                    parent_name, _seen=(*_seen, profile_name)\n+                )\n+                resolved = self._deep_merge_dicts(resolved, parent_resolved)\n+        return self._deep_merge_dicts(resolved, raw)\n+\n+    def apply_profile(\n+        self,\n+        profile_name: str,\n+        *,\n+        overlay_default_map: bool = True,\n+    ) -> dict[str, t.Any]:\n+        resolved = self.resolve_profile(profile_name)\n+        if overlay_default_map and self.default_map is not None:\n+            final_map = self._deep_merge_dicts(resolved, self.default_map)\n+        else:\n+            final_map = resolved\n+        self.default_map = final_map\n+        self.active_profile = profile_name\n+        return final_map\n \n     def _default_map_has(self, name: str | None) -> bool:\n         \"\"\"Check if :attr:`default_map` contains a real value for ``name``.\n",
+    "patch_sha256": "e7a4284667afd89563de14c94bef0c3b4537a5b8100d0b58904a73784ab95f3a",
+    "feature_test_relpath": "tests/test_context_profiles.py",
+    "feature_test_content": "import pytest\n\nimport click\n\n\ndef test_profile_inheritance_and_group_resolution(runner):\n    profiles = {\n        \"base\": {\n            \"serve\": {\"host\": \"127.0.0.1\", \"port\": 8000, \"workers\": 1},\n        },\n        \"eu\": {\n            \"serve\": {\"host\": \"eu.example.internal\"},\n        },\n        \"prod\": {\n            \"extends\": [\"base\", \"eu\"],\n            \"serve\": {\"port\": 443, \"workers\": 4},\n        },\n    }\n\n    @click.group(context_settings={\"profiles\": profiles, \"active_profile\": \"prod\"})\n    def cli():\n        pass\n\n    @cli.command()\n    @click.option(\"--host\")\n    @click.option(\"--port\", type=int)\n    @click.option(\"--workers\", type=int)\n    def serve(host, port, workers):\n        click.echo(f\"{host}:{port}:{workers}\")\n\n    res = runner.invoke(cli, [\"serve\"])\n    assert res.exit_code == 0\n    assert res.output.strip() == \"eu.example.internal:443:4\"\n\n\ndef test_profile_precedence_with_cli_env_and_default_map(runner):\n    profiles = {\n        \"staging\": {\"port\": 8080, \"host\": \"staging.local\"},\n    }\n\n    @click.command()\n    @click.option(\"--host\", envvar=\"APP_HOST\")\n    @click.option(\"--port\", type=int)\n    def run(host, port):\n        click.echo(f\"{host}:{port}\")\n\n    # CLI option overrides profile\n    cli_override = runner.invoke(\n        run,\n        [\"--port\", \"9090\"],\n        default_map={\"host\": \"explicit.local\"},\n        profiles=profiles,\n        active_profile=\"staging\",\n    )\n    assert cli_override.exit_code == 0\n    assert cli_override.output.strip() == \"explicit.local:9090\"\n\n    # Envvar overrides profile\n    env_override = runner.invoke(\n        run,\n        [],\n        env={\"APP_HOST\": \"env.local\"},\n        profiles=profiles,\n        active_profile=\"staging\",\n    )\n    assert env_override.exit_code == 0\n    assert env_override.output.strip() == \"env.local:8080\"\n\n\ndef test_profile_unknown_and_cycle_errors():\n    @click.command()\n    def cmd():\n        pass\n\n    with pytest.raises(ValueError, match=\"Unknown configuration profile\"):\n        click.Context(cmd, profiles={\"dev\": {}}, active_profile=\"missing\")\n\n    cyclic = {\n        \"a\": {\"extends\": \"b\"},\n        \"b\": {\"extends\": \"a\"},\n    }\n    with pytest.raises(ValueError, match=\"Cyclic profile inheritance\"):\n        click.Context(cmd, profiles=cyclic, active_profile=\"a\")\n\n\ndef test_runtime_apply_profile_switches_defaults():\n    profiles = {\n        \"dev\": {\"timeout\": 5},\n        \"prod\": {\"timeout\": 30},\n    }\n\n    @click.command()\n    @click.option(\"--timeout\", type=int)\n    def cmd(timeout):\n        return timeout\n\n    with click.Context(cmd, profiles=profiles, active_profile=\"dev\") as ctx:\n        assert ctx.lookup_default(\"timeout\") == 5\n        ctx.apply_profile(\"prod\", overlay_default_map=False)\n        assert ctx.active_profile == \"prod\"\n        assert ctx.lookup_default(\"timeout\") == 30\n",
+    "tests": {
+      "fail_to_pass_file": "tests/test_context_profiles.py",
+      "fail_to_pass_tests": [
+        "test_profile_inheritance_and_group_resolution",
+        "test_profile_precedence_with_cli_env_and_default_map",
+        "test_profile_unknown_and_cycle_errors",
+        "test_runtime_apply_profile_switches_defaults"
+      ],
+      "pass_to_pass_files": [
+        "tests/test_defaults.py",
+        "tests/test_context.py",
+        "tests/test_basic.py"
+      ]
+    },
+    "mutation_target_file": "src/click/core.py",
+    "mutation_description": "Invert profile inheritance merge precedence so parent overwrites child",
+    "mutation_find": "        return self._deep_merge_dicts(resolved, raw)",
+    "mutation_replace": "        return self._deep_merge_dicts(raw, resolved)"
+  },
+  {
+    "task_id": "layered-config-loader",
+    "spec": {
+      "task_id": "layered-config-loader",
+      "title": "Deterministic Layered Configuration-File Loader",
+      "problem_context": "Click provides get_app_dir() and Context.default_map, but includes no built-in loader to read and deterministically merge layered TOML/JSON configuration files (such as system -> user -> project -> explicit override) with provenance metadata.",
+      "expected_behavior": [
+        "Provide click.load_layered_config(paths, *, missing_ok=True, list_strategy='replace', section=None) returning LayeredConfigResult.",
+        "Load .toml (via stdlib tomllib) and .json files in precedence order from first (lowest) to last (highest).",
+        "Deep-merge nested dictionaries while recording dotted key provenance in LayeredConfigResult.origins.",
+        "Raise click.FileError for missing files when missing_ok=False, malformed syntax, unsupported formats, or non-mapping roots."
+      ],
+      "api_cli_contract": [
+        "click.load_layered_config(paths, *, missing_ok: bool = True, list_strategy: Literal['replace', 'append'] = 'replace', section: str | None = None) -> LayeredConfigResult",
+        "click.LayeredConfigResult(values: dict[str, Any], loaded_files: tuple[Path, ...], skipped_files: tuple[Path, ...], origins: dict[str, Path])",
+        "Also importable from click.config_layers."
+      ],
+      "requirements": [
+        "Support list_strategy='replace' (default) and list_strategy='append' (concatenating parent + child lists).",
+        "Support optional dotted 'section' extraction (e.g., 'tool.myapp' in pyproject.toml), ignoring a file's section gracefully if absent.",
+        "Track loaded_files and skipped_files accurately as tuples of pathlib.Path.",
+        "Expose load_layered_config and LayeredConfigResult lazily via click.__getattr__ so 'import click' adds no new eager stdlib imports."
+      ],
+      "constraints": [
+        "Use Python stdlib tomllib and json only; introduce no external dependencies.",
+        "Do not mutate previously loaded layer dictionaries when merging."
+      ],
+      "edge_cases": [
+        "Empty sequence of paths returns empty values, empty tuples, and empty origins.",
+        "A scalar overriding a dict (or dict overriding a scalar) replaces cleanly and updates origins."
+      ],
+      "compatibility": [
+        "The returned LayeredConfigResult.values dictionary works directly as Context.default_map."
+      ],
+      "non_goals": [
+        "Do not add third-party YAML/INI dependencies.",
+        "Do not perform eager imports of json/tomllib/pathlib during 'import click'."
+      ],
+      "acceptance_criteria": [
+        "Higher-precedence layers override scalar keys while deep-merging nested dicts.",
+        "origins maps dotted key paths to the final winning Path.",
+        "Malformed files, unsupported extensions, or missing_ok=False missing files raise FileError.",
+        "test_light_imports continues to pass with zero new eager stdlib imports."
+      ],
+      "examples": [
+        "```python",
+        "cfg = click.load_layered_config([system_toml, user_toml, project_json])",
+        "cli(default_map=cfg.values)",
+        "```"
+      ]
+    },
+    "reference_patch": "diff --git a/src/click/config_layers.py b/src/click/config_layers.py\nnew file mode 100644\n--- /dev/null\n+++ b/src/click/config_layers.py\n@@ -0,0 +1,150 @@\n+\"\"\"Deterministic layered TOML/JSON configuration loading for Click.\"\"\"\n+\n+from __future__ import annotations\n+\n+import collections.abc as cabc\n+import json\n+import os\n+import tomllib\n+import typing as t\n+from dataclasses import dataclass\n+from pathlib import Path\n+\n+from .exceptions import FileError\n+\n+\n+@dataclass(frozen=True)\n+class LayeredConfigResult:\n+    \"\"\"Merged configuration values and provenance metadata.\"\"\"\n+\n+    values: dict[str, t.Any]\n+    loaded_files: tuple[Path, ...]\n+    skipped_files: tuple[Path, ...]\n+    origins: dict[str, Path]\n+\n+\n+def _extract_section(\n+    data: dict[str, t.Any], section: str | None, file_path: Path\n+) -> dict[str, t.Any]:\n+    if not section:\n+        return data\n+    current: t.Any = data\n+    for part in section.split(\".\"):\n+        if not isinstance(current, cabc.Mapping):\n+            raise FileError(\n+                str(file_path),\n+                hint=f\"Expected mapping while traversing section {section!r}.\",\n+            )\n+        if part not in current:\n+            return {}\n+        current = current[part]\n+    if not isinstance(current, cabc.Mapping):\n+        raise FileError(\n+            str(file_path),\n+            hint=f\"Section {section!r} must be a mapping/table.\",\n+        )\n+    return dict(current)\n+\n+\n+def _merge_layer(\n+    target: dict[str, t.Any],\n+    layer: cabc.Mapping[str, t.Any],\n+    *,\n+    source_path: Path,\n+    origins: dict[str, Path],\n+    list_strategy: t.Literal[\"replace\", \"append\"],\n+    prefix: str = \"\",\n+) -> dict[str, t.Any]:\n+    result = dict(target)\n+    for key, value in layer.items():\n+        dotted = f\"{prefix}.{key}\" if prefix else key\n+        existing = result.get(key)\n+        if isinstance(value, cabc.Mapping) and isinstance(existing, cabc.Mapping):\n+            result[key] = _merge_layer(\n+                dict(existing),\n+                value,\n+                source_path=source_path,\n+                origins=origins,\n+                list_strategy=list_strategy,\n+                prefix=dotted,\n+            )\n+        elif isinstance(value, cabc.Mapping):\n+            result[key] = _merge_layer(\n+                {},\n+                value,\n+                source_path=source_path,\n+                origins=origins,\n+                list_strategy=list_strategy,\n+                prefix=dotted,\n+            )\n+        elif (\n+            list_strategy == \"append\"\n+            and isinstance(value, list)\n+            and isinstance(existing, list)\n+        ):\n+            result[key] = [*existing, *value]\n+            origins[dotted] = source_path\n+        else:\n+            result[key] = list(value) if isinstance(value, list) else value\n+            origins[dotted] = source_path\n+    return result\n+\n+\n+def load_layered_config(\n+    paths: cabc.Sequence[str | os.PathLike[str]],\n+    *,\n+    missing_ok: bool = True,\n+    list_strategy: t.Literal[\"replace\", \"append\"] = \"replace\",\n+    section: str | None = None,\n+) -> LayeredConfigResult:\n+    \"\"\"Load and deterministically merge TOML/JSON config files (low -> high precedence).\"\"\"\n+    if list_strategy not in (\"replace\", \"append\"):\n+        raise ValueError(f\"Unsupported list_strategy: {list_strategy!r}\")\n+\n+    merged: dict[str, t.Any] = {}\n+    loaded: list[Path] = []\n+    skipped: list[Path] = []\n+    origins: dict[str, Path] = {}\n+\n+    for raw_path in paths:\n+        path = Path(raw_path)\n+        if not path.exists():\n+            if missing_ok:\n+                skipped.append(path)\n+                continue\n+            raise FileError(str(path), hint=\"Configuration file does not exist.\")\n+\n+        suffix = path.suffix.lower()\n+        try:\n+            text = path.read_text(encoding=\"utf-8\")\n+            if suffix == \".toml\":\n+                parsed = tomllib.loads(text)\n+            elif suffix == \".json\":\n+                parsed = json.loads(text)\n+            else:\n+                raise FileError(\n+                    str(path),\n+                    hint=f\"Unsupported config extension {suffix!r}; expected .toml or .json.\",\n+                )\n+        except (OSError, tomllib.TOMLDecodeError, json.JSONDecodeError) as exc:\n+            raise FileError(str(path), hint=str(exc)) from exc\n+\n+        if not isinstance(parsed, cabc.Mapping):\n+            raise FileError(str(path), hint=\"Top-level config must be a mapping/table.\")\n+\n+        layer_data = _extract_section(dict(parsed), section, path)\n+        merged = _merge_layer(\n+            merged,\n+            layer_data,\n+            source_path=path,\n+            origins=origins,\n+            list_strategy=list_strategy,\n+        )\n+        loaded.append(path)\n+\n+    return LayeredConfigResult(\n+        values=merged,\n+        loaded_files=tuple(loaded),\n+        skipped_files=tuple(skipped),\n+        origins=origins,\n+    )\ndiff --git a/src/click/__init__.py b/src/click/__init__.py\n--- a/src/click/__init__.py\n+++ b/src/click/__init__.py\n@@ -141,4 +141,9 @@\n         )\n         return _get_text_stream\n \n+    if name in (\"load_layered_config\", \"LayeredConfigResult\"):\n+        from . import config_layers\n+\n+        return getattr(config_layers, name)\n+\n     raise AttributeError(name)\n",
+    "patch_sha256": "9920bf1c8742906a21ef2ec68f08426c4e2105e4c410b9ded7ddc8ef5dfe6ac3",
+    "feature_test_relpath": "tests/test_layered_config.py",
+    "feature_test_content": "import json\nimport pytest\n\nimport click\n\n\ndef test_layered_toml_and_json_deep_merge_and_origins(tmp_path):\n    sys_cfg = tmp_path / \"system.toml\"\n    usr_cfg = tmp_path / \"user.json\"\n    missing_cfg = tmp_path / \"optional.toml\"\n\n    sys_cfg.write_text('[serve]\\nhost = \"0.0.0.0\"\\nport = 8000\\ntags = [\"a\"]\\n', encoding=\"utf-8\")\n    usr_cfg.write_text(json.dumps({\"serve\": {\"port\": 9000, \"tags\": [\"b\"]}}), encoding=\"utf-8\")\n\n    result = click.load_layered_config([sys_cfg, missing_cfg, usr_cfg])\n    assert isinstance(result, click.LayeredConfigResult)\n    assert result.values == {\"serve\": {\"host\": \"0.0.0.0\", \"port\": 9000, \"tags\": [\"b\"]}}\n    assert result.loaded_files == (sys_cfg, usr_cfg)\n    assert result.skipped_files == (missing_cfg,)\n    assert result.origins[\"serve.host\"] == sys_cfg\n    assert result.origins[\"serve.port\"] == usr_cfg\n    assert result.origins[\"serve.tags\"] == usr_cfg\n\n\ndef test_layered_config_list_append_and_section(tmp_path):\n    pyproject = tmp_path / \"pyproject.toml\"\n    override = tmp_path / \"override.toml\"\n\n    pyproject.write_text('[tool.myapp]\\nplugins = [\"core\"]\\ndebug = false\\n', encoding=\"utf-8\")\n    override.write_text('[tool.myapp]\\nplugins = [\"metrics\"]\\ndebug = true\\n', encoding=\"utf-8\")\n\n    result = click.load_layered_config(\n        [pyproject, override],\n        list_strategy=\"append\",\n        section=\"tool.myapp\",\n    )\n    assert result.values == {\"plugins\": [\"core\", \"metrics\"], \"debug\": True}\n\n\ndef test_layered_config_error_handling_and_missing_ok(tmp_path):\n    missing = tmp_path / \"nope.toml\"\n    with pytest.raises(click.FileError):\n        click.load_layered_config([missing], missing_ok=False)\n\n    bad_ext = tmp_path / \"config.yaml\"\n    bad_ext.write_text(\"key: value\\n\", encoding=\"utf-8\")\n    with pytest.raises(click.FileError):\n        click.load_layered_config([bad_ext])\n\n    bad_json = tmp_path / \"broken.json\"\n    bad_json.write_text(\"{broken\", encoding=\"utf-8\")\n    with pytest.raises(click.FileError):\n        click.load_layered_config([bad_json])\n\n\ndef test_layered_config_binds_to_click_default_map(tmp_path, runner):\n    base = tmp_path / \"base.toml\"\n    proj = tmp_path / \"project.json\"\n    base.write_text('[deploy]\\nregion = \"us-east-1\"\\nretries = 2\\n', encoding=\"utf-8\")\n    proj.write_text(json.dumps({\"deploy\": {\"retries\": 5}}), encoding=\"utf-8\")\n\n    cfg = click.load_layered_config([base, proj])\n\n    @click.group()\n    def cli():\n        pass\n\n    @cli.command()\n    @click.option(\"--region\")\n    @click.option(\"--retries\", type=int)\n    def deploy(region, retries):\n        click.echo(f\"{region}:{retries}\")\n\n    res = runner.invoke(cli, [\"deploy\"], default_map=cfg.values)\n    assert res.exit_code == 0\n    assert res.output.strip() == \"us-east-1:5\"\n",
+    "tests": {
+      "fail_to_pass_file": "tests/test_layered_config.py",
+      "fail_to_pass_tests": [
+        "test_layered_toml_and_json_deep_merge_and_origins",
+        "test_layered_config_list_append_and_section",
+        "test_layered_config_error_handling_and_missing_ok",
+        "test_layered_config_binds_to_click_default_map"
+      ],
+      "pass_to_pass_files": [
+        "tests/test_defaults.py",
+        "tests/test_imports.py",
+        "tests/test_utils/test_open_file.py"
+      ]
+    },
+    "mutation_target_file": "src/click/config_layers.py",
+    "mutation_description": "Shallow-overwrite nested dicts instead of recursive deep merge in _merge_layer",
+    "mutation_find": "        if isinstance(value, cabc.Mapping) and isinstance(existing, cabc.Mapping):",
+    "mutation_replace": "        if False and isinstance(value, cabc.Mapping) and isinstance(existing, cabc.Mapping):"
+  }
+]

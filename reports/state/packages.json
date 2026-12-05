@@ -1,0 +1,38 @@
+[
+  {
+    "task_id": "declarative-option-constraints",
+    "package_dir": "generated_tasks/declarative-option-constraints",
+    "baseline_sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+    "patch_sha256": "272028ea89919d75b4fead5a4b6344773fbaed4cb6ed61b2e2b2f781ab28f631",
+    "harbor_lint_passed": true,
+    "harbor_lint_findings": [],
+    "schema_valid": true
+  },
+  {
+    "task_id": "command-lifecycle-hooks",
+    "package_dir": "generated_tasks/command-lifecycle-hooks",
+    "baseline_sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+    "patch_sha256": "2f7c361754cd9b7c3beec372318f085680e4e1750e9876f95c6eb7d633fe5a7e",
+    "harbor_lint_passed": true,
+    "harbor_lint_findings": [],
+    "schema_valid": true
+  },
+  {
+    "task_id": "context-config-profiles",
+    "package_dir": "generated_tasks/context-config-profiles",
+    "baseline_sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+    "patch_sha256": "e7a4284667afd89563de14c94bef0c3b4537a5b8100d0b58904a73784ab95f3a",
+    "harbor_lint_passed": true,
+    "harbor_lint_findings": [],
+    "schema_valid": true
+  },
+  {
+    "task_id": "layered-config-loader",
+    "package_dir": "generated_tasks/layered-config-loader",
+    "baseline_sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+    "patch_sha256": "9920bf1c8742906a21ef2ec68f08426c4e2105e4c410b9ded7ddc8ef5dfe6ac3",
+    "harbor_lint_passed": true,
+    "harbor_lint_findings": [],
+    "schema_valid": true
+  }
+]

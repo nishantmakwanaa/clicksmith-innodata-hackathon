@@ -1,0 +1,41 @@
+schema_version = "1.4"
+source = "https://github.com/pallets/click"
+artifacts = [ "/app",]
+
+[task]
+name = "clicksmith/command-lifecycle-hooks"
+version = "1.0.0"
+description = "Structured Command Lifecycle Events and Hooks"
+keywords = []
+[[task.authors]]
+name = "ClickSmith"
+
+[metadata]
+author_name = "ClickSmith"
+difficulty = "medium"
+category = "software_engineering"
+tags = [ "python", "click", "feature-development",]
+baseline_sha = "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+patch_sha256 = "2f7c361754cd9b7c3beec372318f085680e4e1750e9876f95c6eb7d633fe5a7e"
+fail_to_pass = [ "test_command_before_and_after_invoke_hooks", "test_command_on_error_hook_receives_and_reraises", "test_context_propagated_hooks_across_group_subcommands", "test_invalid_lifecycle_phase_rejected",]
+pass_to_pass = [ "tests/test_commands.py", "tests/test_context.py", "tests/test_imports.py",]
+
+[verifier]
+timeout_sec = 900.0
+environment_mode = "separate"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 900.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

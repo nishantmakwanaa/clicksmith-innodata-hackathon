@@ -1,0 +1,101 @@
+diff --git a/src/click/core.py b/src/click/core.py
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -347,6 +347,8 @@
+     obj: t.Any
+     _meta: dict[str, t.Any]
+     default_map: cabc.MutableMapping[str, t.Any] | None
++    profiles: dict[str, dict[str, t.Any]]
++    active_profile: str | None
+     invoked_subcommand: str | None
+     terminal_width: int | None
+     max_content_width: int | None
+@@ -383,6 +385,8 @@
+         token_normalize_func: t.Callable[[str], str] | None = None,
+         color: bool | None = None,
+         show_default: bool | None = None,
++        profiles: cabc.Mapping[str, cabc.Mapping[str, t.Any]] | None = None,
++        active_profile: str | None = None,
+     ) -> None:
+         #: the parent context or `None` if none exists.
+         self.parent = parent
+@@ -419,7 +423,14 @@
+         ):
+             default_map = parent.default_map.get(info_name)
+ 
+-        self.default_map = default_map
++        if profiles is None and parent is not None:
++            self.profiles = {k: dict(v) for k, v in parent.profiles.items()}
++        else:
++            self.profiles = {k: dict(v) for k, v in (profiles or {}).items()}
++        self.active_profile = active_profile
++        self.default_map = dict(default_map) if default_map is not None else None
++        if active_profile is not None:
++            self.apply_profile(active_profile, overlay_default_map=True)
+ 
+         #: This flag indicates if a subcommand is going to be executed. A
+         #: group callback can use this information to figure out if it's
+@@ -784,6 +795,63 @@
+         if rv is None:
+             self.obj = rv = object_type()
+         return rv
++
++    @staticmethod
++    def _deep_merge_dicts(
++        base: cabc.Mapping[str, t.Any],
++        override: cabc.Mapping[str, t.Any],
++    ) -> dict[str, t.Any]:
++        merged: dict[str, t.Any] = {
++            k: (dict(v) if isinstance(v, cabc.Mapping) else v)
++            for k, v in base.items()
++        }
++        for key, value in override.items():
++            if isinstance(value, cabc.Mapping) and isinstance(
++                merged.get(key), cabc.Mapping
++            ):
++                merged[key] = Context._deep_merge_dicts(merged[key], value)
++            elif isinstance(value, cabc.Mapping):
++                merged[key] = Context._deep_merge_dicts({}, value)
++            else:
++                merged[key] = value
++        return merged
++
++    def resolve_profile(
++        self,
++        profile_name: str,
++        _seen: tuple[str, ...] = (),
++    ) -> dict[str, t.Any]:
++        if profile_name in _seen:
++            cycle = " -> ".join([*_seen, profile_name])
++            raise ValueError(f"Cyclic profile inheritance detected: {cycle}")
++        if profile_name not in self.profiles:
++            raise ValueError(f"Unknown configuration profile: {profile_name!r}")
++        raw = dict(self.profiles[profile_name])
++        extends = raw.pop("extends", None)
++        resolved: dict[str, t.Any] = {}
++        if extends is not None:
++            parents = [extends] if isinstance(extends, str) else list(extends)
++            for parent_name in parents:
++                parent_resolved = self.resolve_profile(
++                    parent_name, _seen=(*_seen, profile_name)
++                )
++                resolved = self._deep_merge_dicts(resolved, parent_resolved)
++        return self._deep_merge_dicts(resolved, raw)
++
++    def apply_profile(
++        self,
++        profile_name: str,
++        *,
++        overlay_default_map: bool = True,
++    ) -> dict[str, t.Any]:
++        resolved = self.resolve_profile(profile_name)
++        if overlay_default_map and self.default_map is not None:
++            final_map = self._deep_merge_dicts(resolved, self.default_map)
++        else:
++            final_map = resolved
++        self.default_map = final_map
++        self.active_profile = profile_name
++        return final_map
+ 
+     def _default_map_has(self, name: str | None) -> bool:
+         """Check if :attr:`default_map` contains a real value for ``name``.

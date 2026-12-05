@@ -1,0 +1,41 @@
+schema_version = "1.4"
+source = "https://github.com/pallets/click"
+artifacts = [ "/app",]
+
+[task]
+name = "clicksmith/layered-config-loader"
+version = "1.0.0"
+description = "Deterministic Layered Configuration-File Loader"
+keywords = []
+[[task.authors]]
+name = "ClickSmith"
+
+[metadata]
+author_name = "ClickSmith"
+difficulty = "medium"
+category = "software_engineering"
+tags = [ "python", "click", "feature-development",]
+baseline_sha = "08b803cf32ceb2ae6a772c62d5da42757a897d44"
+patch_sha256 = "9920bf1c8742906a21ef2ec68f08426c4e2105e4c410b9ded7ddc8ef5dfe6ac3"
+fail_to_pass = [ "test_layered_toml_and_json_deep_merge_and_origins", "test_layered_config_list_append_and_section", "test_layered_config_error_handling_and_missing_ok", "test_layered_config_binds_to_click_default_map",]
+pass_to_pass = [ "tests/test_defaults.py", "tests/test_imports.py", "tests/test_utils/test_open_file.py",]
+
+[verifier]
+timeout_sec = 900.0
+environment_mode = "separate"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 900.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

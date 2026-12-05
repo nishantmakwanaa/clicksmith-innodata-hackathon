@@ -1,0 +1,209 @@
+diff --git a/src/click/core.py b/src/click/core.py
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -231,6 +231,44 @@
+     """Used a default provided by :attr:`Context.default_map`."""
+     DEFAULT = enum.auto()
+     """Used the default specified by the parameter."""
++
++
++class LifecycleEvent:
++    """Structured event payload delivered to command lifecycle hooks."""
++
++    __slots__ = (
++        "phase",
++        "command",
++        "ctx",
++        "params",
++        "result",
++        "error",
++        "duration_ms",
++    )
++
++    def __init__(
++        self,
++        phase: t.Literal["before_invoke", "after_invoke", "on_error"],
++        command: Command,
++        ctx: Context,
++        params: dict[str, t.Any],
++        result: t.Any = None,
++        error: BaseException | None = None,
++        duration_ms: float | None = None,
++    ) -> None:
++        self.phase = phase
++        self.command = command
++        self.ctx = ctx
++        self.params = params
++        self.result = result
++        self.error = error
++        self.duration_ms = duration_ms
++
++    def __repr__(self) -> str:
++        return (
++            f"<LifecycleEvent phase={self.phase!r} "
++            f"command={self.command.name!r} duration_ms={self.duration_ms!r}>"
++        )
+ 
+ 
+ class Context:
+@@ -360,6 +398,7 @@
+     color: bool | None
+     show_default: bool | None
+     _close_callbacks: list[t.Callable[[], t.Any]]
++    _lifecycle_hooks: list[tuple[str, t.Callable[[LifecycleEvent], t.Any], bool]]
+     _depth: int
+     _parameter_source: dict[str, ParameterSource]
+     _param_default_explicit: dict[str, bool]
+@@ -531,6 +570,11 @@
+         self.show_default = show_default
+ 
+         self._close_callbacks = []
++        self._lifecycle_hooks = [
++            (phase, cb, True)
++            for phase, cb, prop in getattr(parent, '_lifecycle_hooks', [])
++            if prop
++        ]
+         self._depth = 0
+         self._parameter_source = {}
+         # Tracks whether the option that currently owns each parameter slot in
+@@ -700,6 +744,18 @@
+         .. versionadded:: 8.0
+         """
+         return self._exit_stack.enter_context(context_manager)
++
++    def add_lifecycle_hook(
++        self,
++        phase: t.Literal["before_invoke", "after_invoke", "on_error"],
++        callback: t.Callable[[LifecycleEvent], t.Any],
++        *,
++        propagate: bool = False,
++    ) -> t.Callable[[LifecycleEvent], t.Any]:
++        if phase not in ("before_invoke", "after_invoke", "on_error"):
++            raise ValueError(f"Unsupported lifecycle phase: {phase!r}")
++        self._lifecycle_hooks.append((phase, callback, propagate))
++        return callback
+ 
+     def call_on_close(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+         """Register a function to be called when the context tears down.
+@@ -1099,6 +1155,11 @@
+         self.no_args_is_help = no_args_is_help
+         self.hidden = hidden
+         self.deprecated = deprecated
++        self._lifecycle_hooks: dict[str, list[t.Callable[[LifecycleEvent], t.Any]]] = {
++            "before_invoke": [],
++            "after_invoke": [],
++            "on_error": [],
++        }
+ 
+     def to_info_dict(self, ctx: Context) -> dict[str, t.Any]:
+         return {
+@@ -1420,6 +1481,65 @@
+         ctx._opt_prefixes.update(parser._opt_prefixes)
+         return args
+ 
++    def add_lifecycle_hook(
++        self,
++        phase: t.Literal["before_invoke", "after_invoke", "on_error"],
++        callback: t.Callable[[LifecycleEvent], t.Any],
++    ) -> t.Callable[[LifecycleEvent], t.Any]:
++        if phase not in self._lifecycle_hooks:
++            raise ValueError(f"Unsupported lifecycle phase: {phase!r}")
++        self._lifecycle_hooks[phase].append(callback)
++        return callback
++
++    def before_invoke(
++        self,
++    ) -> t.Callable[[t.Callable[[LifecycleEvent], t.Any]], t.Callable[[LifecycleEvent], t.Any]]:
++        def decorator(func: t.Callable[[LifecycleEvent], t.Any]) -> t.Callable[[LifecycleEvent], t.Any]:
++            return self.add_lifecycle_hook("before_invoke", func)
++        return decorator
++
++    def after_invoke(
++        self,
++    ) -> t.Callable[[t.Callable[[LifecycleEvent], t.Any]], t.Callable[[LifecycleEvent], t.Any]]:
++        def decorator(func: t.Callable[[LifecycleEvent], t.Any]) -> t.Callable[[LifecycleEvent], t.Any]:
++            return self.add_lifecycle_hook("after_invoke", func)
++        return decorator
++
++    def on_error(
++        self,
++    ) -> t.Callable[[t.Callable[[LifecycleEvent], t.Any]], t.Callable[[LifecycleEvent], t.Any]]:
++        def decorator(func: t.Callable[[LifecycleEvent], t.Any]) -> t.Callable[[LifecycleEvent], t.Any]:
++            return self.add_lifecycle_hook("on_error", func)
++        return decorator
++
++    def _emit_lifecycle_event(
++        self,
++        phase: t.Literal["before_invoke", "after_invoke", "on_error"],
++        ctx: Context,
++        *,
++        result: t.Any = None,
++        error: BaseException | None = None,
++        duration_ms: float | None = None,
++    ) -> None:
++        hooks = list(self._lifecycle_hooks.get(phase, ()))
++        hooks.extend(
++            cb for hook_phase, cb, _ in getattr(ctx, '_lifecycle_hooks', ())
++            if hook_phase == phase
++        )
++        if not hooks:
++            return
++        event = LifecycleEvent(
++            phase=phase,
++            command=self,
++            ctx=ctx,
++            params=dict(ctx.params),
++            result=result,
++            error=error,
++            duration_ms=duration_ms,
++        )
++        for hook in hooks:
++            hook(event)
++
+     def invoke(self, ctx: Context) -> t.Any:
+         """Given a context, this invokes the attached callback (if it exists)
+         in the right way.
+@@ -1433,8 +1553,30 @@
+             )
+             echo(style(message, fg="red"), err=True)
+ 
+-        if self.callback is not None:
+-            return ctx.invoke(self.callback, **ctx.params)
++        has_hooks = bool(
++            any(self._lifecycle_hooks.values()) or getattr(ctx, '_lifecycle_hooks', ())
++        )
++        if not has_hooks:
++            if self.callback is not None:
++                return ctx.invoke(self.callback, **ctx.params)
++            return None
++
++        import time
++        start = time.perf_counter()
++        self._emit_lifecycle_event("before_invoke", ctx)
++        try:
++            rv = (
++                ctx.invoke(self.callback, **ctx.params)
++                if self.callback is not None
++                else None
++            )
++        except BaseException as exc:
++            elapsed = (time.perf_counter() - start) * 1000.0
++            self._emit_lifecycle_event("on_error", ctx, error=exc, duration_ms=elapsed)
++            raise
++        elapsed = (time.perf_counter() - start) * 1000.0
++        self._emit_lifecycle_event("after_invoke", ctx, result=rv, duration_ms=elapsed)
++        return rv
+ 
+     def shell_complete(self, ctx: Context, incomplete: str) -> list[CompletionItem]:
+         """Return a list of completions for the incomplete value. Looks
+diff --git a/src/click/__init__.py b/src/click/__init__.py
+--- a/src/click/__init__.py
++++ b/src/click/__init__.py
+@@ -12,6 +12,7 @@
+ from .core import CommandCollection as CommandCollection
+ from .core import Context as Context
+ from .core import Group as Group
++from .core import LifecycleEvent as LifecycleEvent
+ from .core import Option as Option
+ from .core import Parameter as Parameter
+ from .core import ParameterSource as ParameterSource

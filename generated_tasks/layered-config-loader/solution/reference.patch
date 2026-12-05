@@ -1,0 +1,168 @@
+diff --git a/src/click/config_layers.py b/src/click/config_layers.py
+new file mode 100644
+--- /dev/null
++++ b/src/click/config_layers.py
+@@ -0,0 +1,150 @@
++"""Deterministic layered TOML/JSON configuration loading for Click."""
++
++from __future__ import annotations
++
++import collections.abc as cabc
++import json
++import os
++import tomllib
++import typing as t
++from dataclasses import dataclass
++from pathlib import Path
++
++from .exceptions import FileError
++
++
++@dataclass(frozen=True)
++class LayeredConfigResult:
++    """Merged configuration values and provenance metadata."""
++
++    values: dict[str, t.Any]
++    loaded_files: tuple[Path, ...]
++    skipped_files: tuple[Path, ...]
++    origins: dict[str, Path]
++
++
++def _extract_section(
++    data: dict[str, t.Any], section: str | None, file_path: Path
++) -> dict[str, t.Any]:
++    if not section:
++        return data
++    current: t.Any = data
++    for part in section.split("."):
++        if not isinstance(current, cabc.Mapping):
++            raise FileError(
++                str(file_path),
++                hint=f"Expected mapping while traversing section {section!r}.",
++            )
++        if part not in current:
++            return {}
++        current = current[part]
++    if not isinstance(current, cabc.Mapping):
++        raise FileError(
++            str(file_path),
++            hint=f"Section {section!r} must be a mapping/table.",
++        )
++    return dict(current)
++
++
++def _merge_layer(
++    target: dict[str, t.Any],
++    layer: cabc.Mapping[str, t.Any],
++    *,
++    source_path: Path,
++    origins: dict[str, Path],
++    list_strategy: t.Literal["replace", "append"],
++    prefix: str = "",
++) -> dict[str, t.Any]:
++    result = dict(target)
++    for key, value in layer.items():
++        dotted = f"{prefix}.{key}" if prefix else key
++        existing = result.get(key)
++        if isinstance(value, cabc.Mapping) and isinstance(existing, cabc.Mapping):
++            result[key] = _merge_layer(
++                dict(existing),
++                value,
++                source_path=source_path,
++                origins=origins,
++                list_strategy=list_strategy,
++                prefix=dotted,
++            )
++        elif isinstance(value, cabc.Mapping):
++            result[key] = _merge_layer(
++                {},
++                value,
++                source_path=source_path,
++                origins=origins,
++                list_strategy=list_strategy,
++                prefix=dotted,
++            )
++        elif (
++            list_strategy == "append"
++            and isinstance(value, list)
++            and isinstance(existing, list)
++        ):
++            result[key] = [*existing, *value]
++            origins[dotted] = source_path
++        else:
++            result[key] = list(value) if isinstance(value, list) else value
++            origins[dotted] = source_path
++    return result
++
++
++def load_layered_config(
++    paths: cabc.Sequence[str | os.PathLike[str]],
++    *,
++    missing_ok: bool = True,
++    list_strategy: t.Literal["replace", "append"] = "replace",
++    section: str | None = None,
++) -> LayeredConfigResult:
++    """Load and deterministically merge TOML/JSON config files (low -> high precedence)."""
++    if list_strategy not in ("replace", "append"):
++        raise ValueError(f"Unsupported list_strategy: {list_strategy!r}")
++
++    merged: dict[str, t.Any] = {}
++    loaded: list[Path] = []
++    skipped: list[Path] = []
++    origins: dict[str, Path] = {}
++
++    for raw_path in paths:
++        path = Path(raw_path)
++        if not path.exists():
++            if missing_ok:
++                skipped.append(path)
++                continue
++            raise FileError(str(path), hint="Configuration file does not exist.")
++
++        suffix = path.suffix.lower()
++        try:
++            text = path.read_text(encoding="utf-8")
++            if suffix == ".toml":
++                parsed = tomllib.loads(text)
++            elif suffix == ".json":
++                parsed = json.loads(text)
++            else:
++                raise FileError(
++                    str(path),
++                    hint=f"Unsupported config extension {suffix!r}; expected .toml or .json.",
++                )
++        except (OSError, tomllib.TOMLDecodeError, json.JSONDecodeError) as exc:
++            raise FileError(str(path), hint=str(exc)) from exc
++
++        if not isinstance(parsed, cabc.Mapping):
++            raise FileError(str(path), hint="Top-level config must be a mapping/table.")
++
++        layer_data = _extract_section(dict(parsed), section, path)
++        merged = _merge_layer(
++            merged,
++            layer_data,
++            source_path=path,
++            origins=origins,
++            list_strategy=list_strategy,
++        )
++        loaded.append(path)
++
++    return LayeredConfigResult(
++        values=merged,
++        loaded_files=tuple(loaded),
++        skipped_files=tuple(skipped),
++        origins=origins,
++    )
+diff --git a/src/click/__init__.py b/src/click/__init__.py
+--- a/src/click/__init__.py
++++ b/src/click/__init__.py
+@@ -141,4 +141,9 @@
+         )
+         return _get_text_stream
+ 
++    if name in ("load_layered_config", "LayeredConfigResult"):
++        from . import config_layers
++
++        return getattr(config_layers, name)
++
+     raise AttributeError(name)

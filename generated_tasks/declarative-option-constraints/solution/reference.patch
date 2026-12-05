@@ -1,0 +1,143 @@
+diff --git a/src/click/core.py b/src/click/core.py
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1055,6 +1055,7 @@
+     no_args_is_help: bool
+     hidden: bool
+     deprecated: bool | str
++    mutually_exclusive_groups: tuple[tuple[str, ...], ...]
+ 
+     def __init__(
+         self,
+@@ -1070,6 +1071,7 @@
+         no_args_is_help: bool = False,
+         hidden: bool = False,
+         deprecated: bool | str = False,
++        mutually_exclusive_groups: cabc.Sequence[cabc.Sequence[str]] | None = None,
+     ) -> None:
+         #: the name the command thinks it has.  Upon registering a command
+         #: on a :class:`Group` the group will default the command name
+@@ -1099,6 +1101,9 @@
+         self.no_args_is_help = no_args_is_help
+         self.hidden = hidden
+         self.deprecated = deprecated
++        self.mutually_exclusive_groups = tuple(
++            tuple(group) for group in (mutually_exclusive_groups or ())
++        )
+ 
+     def to_info_dict(self, ctx: Context) -> dict[str, t.Any]:
+         return {
+@@ -1416,9 +1421,59 @@
+                 ).format(args=" ".join(map(str, args)))
+             )
+ 
++        if not ctx.resilient_parsing:
++            self._validate_parameter_constraints(ctx)
++
+         ctx.args = args
+         ctx._opt_prefixes.update(parser._opt_prefixes)
+         return args
++
++    def _validate_parameter_constraints(self, ctx: Context) -> None:
++        params_by_name: dict[str, Parameter] = {
++            p.name: p for p in self.get_params(ctx) if p.name is not None
++        }
++
++        def _is_active(param_name: str) -> bool:
++            param = params_by_name.get(param_name)
++            if param is None:
++                return False
++            source = ctx.get_parameter_source(param_name)
++            if source is None or source == ParameterSource.DEFAULT:
++                return False
++            value = ctx.params.get(param_name)
++            if isinstance(param, Option) and param.is_bool_flag:
++                return bool(value)
++            return value is not None
++
++        for param in self.get_params(ctx):
++            if not isinstance(param, Option) or param.name is None:
++                continue
++            for target in (*param.requires, *param.conflicts_with):
++                if target not in params_by_name:
++                    ctx.fail(
++                        f"Option '{param.name}' references unknown parameter '{target}'."
++                    )
++            if not _is_active(param.name):
++                continue
++            for req in param.requires:
++                if not _is_active(req):
++                    ctx.fail(f"Option '{param.name}' requires '{req}'.")
++            for conflict in param.conflicts_with:
++                if _is_active(conflict):
++                    ctx.fail(
++                        f"Option '{param.name}' cannot be used together with '{conflict}'."
++                    )
++
++        for group in self.mutually_exclusive_groups:
++            for member in group:
++                if member not in params_by_name:
++                    ctx.fail(
++                        f"Mutually exclusive group references unknown parameter '{member}'."
++                    )
++            active = [name for name in group if _is_active(name)]
++            if len(active) > 1:
++                joined = ", ".join(repr(n) for n in active)
++                ctx.fail(f"Options {joined} are mutually exclusive.")
+ 
+     def invoke(self, ctx: Context) -> t.Any:
+         """Given a context, this invokes the attached callback (if it exists)
+@@ -3129,6 +3184,8 @@
+     show_default: bool | str | None
+     show_choices: bool
+     show_envvar: bool
++    requires: tuple[str, ...]
++    conflicts_with: tuple[str, ...]
+ 
+     def __init__(
+         self,
+@@ -3149,6 +3206,8 @@
+         show_choices: bool = True,
+         show_envvar: bool = False,
+         deprecated: bool | str = False,
++        requires: str | cabc.Sequence[str] | None = None,
++        conflicts_with: str | cabc.Sequence[str] | None = None,
+         **attrs: t.Any,
+     ) -> None:
+         super().__init__(
+@@ -3203,9 +3262,35 @@
+         self.show_default = show_default
+         self.show_choices = show_choices
+         self.show_envvar = show_envvar
++        self.requires = self._normalize_constraint_names(requires, 'requires')
++        self.conflicts_with = self._normalize_constraint_names(
++            conflicts_with, 'conflicts_with'
++        )
+ 
+         # Phase 5: validate. Raises on illegal kwarg combinations.
+         self._validate(prompt, deprecated)
++        if self.name is not None and (
++            self.name in self.requires or self.name in self.conflicts_with
++        ):
++            raise ValueError(
++                f"Option '{self.name}' cannot declare a constraint on itself."
++            )
++
++    @staticmethod
++    def _normalize_constraint_names(
++        names: str | cabc.Sequence[str] | None, field_name: str
++    ) -> tuple[str, ...]:
++        if names is None:
++            return ()
++        items = (names,) if isinstance(names, str) else tuple(names)
++        cleaned: list[str] = []
++        for item in items:
++            if not isinstance(item, str) or not item.strip():
++                raise ValueError(
++                    f"'{field_name}' entries must be non-empty parameter names."
++                )
++            cleaned.append(item.strip())
++        return tuple(cleaned)
+ 
+     @property
+     def is_bool_flag(self) -> bool:
