@@ -1,129 +1,130 @@
 # ClickSmith — Verified Coding Task Factory
 
-**Innodata AI Hackathon · Coding Task Factory challenge**
+**Innodata AI Hackathon 2026 · Coding Task Factory challenge**
 
-ClickSmith is a validation-first pipeline for generating feature-development coding tasks from a pinned open-source repository and packaging those tasks for **Harbor v0.25.x**.
+ClickSmith is a validation-first Python pipeline that generates genuinely novel, repository-grounded feature-development coding tasks from a pinned open-source repository, packages them strictly to the **Harbor v0.25.0** schema (`schema_version = "1.4"`), and validates them with baseline fail-to-pass, oracle pass-to-pass, regression, repeatability, and behavior-sensitivity mutation checks.
 
-> **Status:** This repository currently contains the project specification and implementation prompt. The generator, task packages, and validation results are not claimed to exist until implemented and run.
-
-## Problem
-
-Coding-agent benchmarks need more than natural-language feature requests. Every task should be grounded in a real codebase, precisely specified, accompanied by a reference implementation, distinguish an unsolved baseline from a correct solution, preserve existing behavior, and run reproducibly in isolation.
-
-## Proposed workflow
-
-1. Pin an approved upstream repository to a verified full commit SHA.
-2. Analyze source modules, public APIs, tests, documentation, and relevant history.
-3. Propose candidate feature tasks and reject duplicates or untestable ideas.
-4. Produce precise specifications and acceptance criteria.
-5. Generate a reference patch, feature tests, and regression tests.
-6. Package each task using the exact Harbor v0.25.x schema.
-7. Validate baseline/no-op and oracle executions.
-8. Run mutation/behavior-sensitivity checks.
-9. Export provenance-rich JSON and Markdown reports.
-
-## Challenge source repositories
-
-The challenge instructions specify one of these repositories:
-
-- [pallets/click](https://github.com/pallets/click)
-- [colinhacks/zod](https://github.com/colinhacks/zod)
-- [open-source-parsers/jsoncpp](https://github.com/open-source-parsers/jsoncpp)
-
-The initial implementation target is **pallets/click**. Verify the selected source and baseline against the official challenge guide. Never invent or hardcode a commit SHA.
-
-The pipeline must use **Harbor v0.25.x**. Inspect the installed version, CLI help, official docs, and working examples before creating task metadata or layouts. Do not guess the Harbor schema.
-
-## Candidate feature directions
-
-These are hypotheses only; inspect Click's baseline code, APIs, tests, docs, and history before accepting any. Reject overlap with existing behavior and replace invalid ideas with genuinely novel feature work.
-
-- Configuration profiles with explicit resolution semantics
-- Declarative option dependency and conflict rules
-- Structured command lifecycle events
-- Layered configuration-file loading with deterministic merge semantics
-- Context-aware command suggestions with configurable ranking
-
-Click already has environment-variable, default-map, context, option, and completion features. Novelty must be demonstrated, not assumed. Produce fewer than five tasks if five valid tasks cannot be justified.
-
-## Intended technology
-
-- Python for orchestration and analysis
-- Git for source pinning and patch management
-- Harbor v0.25.x for task execution and packaging
-- Docker/container environments
-- pytest or the repository's native test framework
-- Configurable LLM provider, with secrets supplied only through environment variables
-
-Provide deterministic offline/mock mode for development, but label it clearly. Never claim mock output is genuine LLM generation.
-
-## Validation principles
-
-A task is accepted only when evidence shows:
-
-- The checkout is clean and matches the recorded full baseline SHA.
-- The upstream baseline test suite passes (or pre-existing failures are documented).
-- New feature tests fail on baseline for the intended reason.
-- The reference patch applies cleanly and makes feature tests pass.
-- Regression tests continue to pass with the reference patch.
-- Harbor no-op/baseline execution completes and signals the task is unsolved according to Harbor's actual reward semantics.
-- Harbor oracle execution completes and passes.
-- Null rewards, build failures, timeouts, malformed results, and execution errors are failures, not successes.
-- Behavior-changing mutations are detected.
-- Re-runs are traceable and reproducible.
-
-Use actual Harbor CLI syntax discovered from the installed release. Never fabricate hashes, test output, rewards, run IDs, or screenshots.
-
-## Target repository layout
-
-The implementation may refine this structure while preserving clear module boundaries:
+## Architecture & Repository Layout
 
 ```text
 clicksmith-innodata-hackathon/
 ├── README.md
 ├── ANTIGRAVITY_MASTER_PROMPT.md
 ├── pyproject.toml
+├── .env.example
+├── .gitignore
+├── config.example.yaml
 ├── src/clicksmith/
-│   ├── cli.py
-│   ├── config.py
-│   ├── git_ops.py
-│   ├── repository_analysis/
-│   ├── task_generation/
-│   ├── harbor/
-│   ├── validation/
-│   └── reporting/
-├── templates/
-├── tests/
-├── examples/
-├── generated_tasks/
-└── reports/
+│   ├── cli.py                    # Typer CLI: doctor, inspect, generate, package, validate, report, run-all
+│   ├── config.py                 # YAML/env config loader & challenge repository allowlist
+│   ├── errors.py                 # Explicit domain exceptions
+│   ├── git_ops.py                # Isolated clones, 40-char SHA pinning, dirty-tree rejection, isolated worktrees
+│   ├── models.py                 # Pydantic v2 models for inventory, candidates, specs, validation, reports
+│   ├── security.py               # Path containment, secret redaction, array-only subprocess runner
+│   ├── llm/provider.py           # Offline-deterministic & env-only OpenAI-compatible provider abstraction
+│   ├── repository_analysis/      # AST source/API/test inventory & multi-signal novelty/overlap gate
+│   ├── task_generation/          # Candidate review, non-leaky specs, unified-diff patches, F2P/P2P tests
+│   ├── harbor/                   # Harbor v0.25.0 TaskConfig v1.4 packaging, lint, and trial runner
+│   ├── validation/               # Baseline, oracle, regression, mutation, repeatability, and quality gates
+│   └── reporting/                # Provenance-rich JSON & Markdown evidence reports
+├── generated_tasks/              # Validated Harbor v0.25.0 task packages (4 accepted tasks)
+├── reports/                      # Latest and per-run evidence_report.{json,md}
+├── tests/                        # 17 unit & integration tests for ClickSmith
+├── examples/                     # Labeled sample fixture data
+├── docs/
+│   ├── DEMO_GUIDE.md
+│   ├── SOLUTION_DECK_DRAFT.md
+│   └── solution_deck/            # Editable deck metadata, chart assets, build_deck.py & verify_pdf.py
+└── submission/
+    └── ClickSmith_Solution_Deck.pdf
 ```
 
-## Getting started
+## Prerequisites & Setup
 
-The implementation is not present yet. After Antigravity builds it, follow the exact setup and CLI commands documented by the project. Update this section so every command shown has actually been run and verified.
+- Python 3.11+ (verified on Python `3.12.10`)
+- Git (verified on `git version 2.55.0.windows.3`)
+- Harbor `0.25.0` (`harbor==0.25.0`)
+- Docker Desktop / Engine (required only for live containerized `harbor run -a nop` and `harbor run -a oracle` trials)
 
-## Submission evidence checklist
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
+.\.venv\Scripts\python.exe -m pip install -e ".[harbor,dev,deck]"
+```
 
-- [ ] Approved upstream repository and full baseline SHA
-- [ ] Harbor v0.25.x version
-- [ ] Final task names and package paths
-- [ ] Baseline/no-op Harbor logs, statuses, and rewards
-- [ ] Oracle Harbor logs, statuses, and rewards
-- [ ] Feature and regression test results
-- [ ] Mutation-test evidence
-- [ ] Reproducibility report
-- [ ] Real end-to-end demo video
-- [ ] Final solution deck PDF (submission form limit: 5 MB)
+Optional environment configuration (never commit `.env` or real keys):
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Without an LLM API key, ClickSmith automatically runs in `offline-deterministic` mode using AST repository analysis and deterministic task blueprints, and explicitly labels all outputs as `offline-deterministic`.
+
+## CLI Commands (Verified)
+
+```powershell
+# Check Python, Git, Pytest, Harbor, Docker, and provider readiness
+.\.venv\Scripts\clicksmith.exe doctor
+
+# Stage-by-stage execution
+.\.venv\Scripts\clicksmith.exe inspect
+.\.venv\Scripts\clicksmith.exe generate
+.\.venv\Scripts\clicksmith.exe package
+.\.venv\Scripts\clicksmith.exe validate
+.\.venv\Scripts\clicksmith.exe report
+
+# Or orchestrate the full end-to-end pipeline
+.\.venv\Scripts\clicksmith.exe run-all
+```
+
+See [docs/DEMO_GUIDE.md](./docs/DEMO_GUIDE.md) for the full walkthrough.
+
+## Verified Results (`pallets/click`)
+
+- **Approved Source:** `https://github.com/pallets/click`
+- **Pinned Full Baseline SHA:** `08b803cf32ceb2ae6a772c62d5da42757a897d44`
+- **Codebase Inventory:** 17 source modules (12,823 LOC), 65 public exports, 43 test files (627 AST test cases), 39 doc files
+- **Upstream Baseline Suite:** `2544 passed, 108 skipped, 31000 deselected, 1 xfailed` (exit code `0`)
+- **Harbor Version:** `0.25.0` (`schema_version = "1.4"`, `verifier.environment_mode = "separate"`, `artifacts = ["/app"]`)
+- **Provider Mode:** `offline-deterministic`
+
+### Candidate Novelty Gate (4 Accepted, 2 Rejected)
+
+| Task ID | Decision | Overlap Score | Status |
+|---|---|---:|---|
+| `declarative-option-constraints` | **ACCEPT** | 0.12 | Local Gate **PASS** · Harbor Lint **PASS** · Mutant Killed (5 failed) |
+| `command-lifecycle-hooks` | **ACCEPT** | 0.12 | Local Gate **PASS** · Harbor Lint **PASS** · Mutant Killed (2 failed) |
+| `context-config-profiles` | **ACCEPT** | 0.12 | Local Gate **PASS** · Harbor Lint **PASS** · Mutant Killed (1 failed) |
+| `layered-config-loader` | **ACCEPT** | 0.12 | Local Gate **PASS** · Harbor Lint **PASS** · Mutant Killed (2 failed) |
+| `command-typo-suggestions` | **REJECT** | 1.00 | Rejected: overlaps existing `NoSuchCommand` + `get_close_matches` in `src/click/exceptions.py` |
+| `auto-envvar-prefix-support` | **REJECT** | 1.00 | Rejected: overlaps existing `auto_envvar_prefix` / `allow_from_autoenv` in `src/click/core.py` |
+
+### Validation Summary & Known Blockers
+
+- **Local Isolated Quality Gates (4/4 PASS):** All 4 accepted tasks failed on unmodified baseline for the intended missing-feature reason (18/18 F2P failures), applied cleanly on fresh isolated baseline copies, passed 18/18 feature tests and 1,231/1,231 targeted regression tests, killed 4/4 semantic mutations, passed repeatability re-checks, and passed `harbor lint` with 0 findings.
+- **ClickSmith Project Checks:** `pytest tests -v` (17 passed), `ruff check src tests` (All checks passed), `mypy src` (0 issues across 31 files).
+- **Live Harbor Container Trials (`harbor run -a nop` / `-a oracle`):** **BLOCKED** in this environment because the Windows Docker Desktop service (`com.docker.service` / `dockerDesktopLinuxEngine`) was stopped and requires elevation/desktop session startup. ClickSmith attempted both trials, recorded `status="blocked"` and `reward=None` honestly in [reports/evidence_report.json](./reports/evidence_report.json) and [reports/evidence_report.md](./reports/evidence_report.md), and never fabricated container scores.
+
+## Solution Deck PDF
+
+- **Final PDF:** [submission/ClickSmith_Solution_Deck.pdf](./submission/ClickSmith_Solution_Deck.pdf) (12 slides, `0.200 MB` < 5 MB limit)
+- **Editable Source:** [docs/solution_deck/slides.yaml](./docs/solution_deck/slides.yaml) and [docs/solution_deck/build_deck.py](./docs/solution_deck/build_deck.py)
+
+Rebuild and verify the PDF from the latest evidence report:
+
+```powershell
+.\.venv\Scripts\python.exe docs\solution_deck\build_deck.py
+.\.venv\Scripts\python.exe docs\solution_deck\verify_pdf.py
+```
+
+## Troubleshooting
+
+- **Docker daemon unavailable (`dockerDesktopLinuxEngine` not found):** Start Docker Desktop with the Windows service running, then re-run `.\.venv\Scripts\clicksmith.exe validate`.
+- **Live LLM mode:** Set `CLICKSMITH_PROVIDER_MODE=live` and export `OPENAI_API_KEY` (or `CLICKSMITH_API_KEY`) in your environment before running `clicksmith`.
 
 ## References
 
 - [Click](https://github.com/pallets/click)
-- [Zod](https://github.com/colinhacks/zod)
-- [JsonCpp](https://github.com/open-source-parsers/jsoncpp)
 - [Harbor documentation](https://harborframework.com/)
 - [Antigravity master implementation prompt](./ANTIGRAVITY_MASTER_PROMPT.md)
-
-## Integrity
-
-This repository begins as a project specification. Claim features, task counts, test passes, Harbor rewards, or successful validations only after they have been produced and checked.
+- [Evidence report (Markdown)](./reports/evidence_report.md)

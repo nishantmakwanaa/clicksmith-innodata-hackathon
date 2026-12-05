@@ -1,0 +1,43 @@
+title: "ClickSmith — Verified Coding Task Factory"
+subtitle: "Innodata AI Hackathon 2026 · Coding Task Factory Challenge"
+author: "Nishant Makwana"
+repo_url: "https://github.com/nishantmakwanaa/clicksmith-innodata-hackathon"
+deck_version: "1.0"
+notes: "Editable presentation metadata; quantitative metrics are loaded dynamically from reports/evidence_report.json at build time."
+slides:
+  - number: 1
+    heading: "ClickSmith — Verified Coding Task Factory"
+    tag: "INTRODUCTION"
+  - number: 2
+    heading: "Why Automated Coding-Task Generation Needs Validation"
+    tag: "PROBLEM STATEMENT"
+  - number: 3
+    heading: "ClickSmith Solution: Validation-First Task Factory"
+    tag: "PROPOSED SOLUTION"
+  - number: 4
+    heading: "End-to-End Resumable Pipeline"
+    tag: "WORKFLOW"
+  - number: 5
+    heading: "Modular Python Architecture & Security Boundaries"
+    tag: "ARCHITECTURE"
+  - number: 6
+    heading: "Repository Analysis & Novelty Gate on pallets/click"
+    tag: "ANALYSIS & NOVELTY"
+  - number: 7
+    heading: "Actual Generated Feature-Development Tasks"
+    tag: "GENERATED TASKS"
+  - number: 8
+    heading: "Harbor v0.25.0 Integration & Schema Compliance"
+    tag: "HARBOR v0.25.0"
+  - number: 9
+    heading: "Baseline, Oracle, Regression & Mutation Methodology"
+    tag: "VALIDATION METHODOLOGY"
+  - number: 10
+    heading: "Verified Results & Honest Blocker Disclosure"
+    tag: "ACTUAL EVIDENCE"
+  - number: 11
+    heading: "Live CLI Demo Sequence & Captured Execution"
+    tag: "DEMO WORKFLOW"
+  - number: 12
+    heading: "Impact, Known Limitations & Conclusion"
+    tag: "CONCLUSION"
