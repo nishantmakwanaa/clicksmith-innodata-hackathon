@@ -1,0 +1,8 @@
+{
+  "_sample_notice": "SAMPLE FIXTURE DATA ONLY — NOT REAL EXECUTION EVIDENCE. See reports/evidence_report.json for verified runs.",
+  "run_id": "sample-fixture-0000",
+  "repo_url": "https://github.com/pallets/click",
+  "baseline_sha": "0000000000000000000000000000000000000000",
+  "provider_mode": "offline-deterministic",
+  "note": "Used exclusively as an illustrative schema fixture."
+}

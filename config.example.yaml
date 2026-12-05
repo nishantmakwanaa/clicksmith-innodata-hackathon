@@ -1,0 +1,11 @@
+# ClickSmith example configuration
+repo_url: "https://github.com/pallets/click"
+ref: "HEAD"
+work_dir: ".work"
+output_dir: "generated_tasks"
+reports_dir: "reports"
+provider_mode: "auto" # auto | offline | live
+max_tasks: 5
+command_timeout_sec: 300
+harbor_timeout_sec: 600
+run_harbor_trials: true
