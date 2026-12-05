@@ -112,6 +112,7 @@ See [docs/DEMO_GUIDE.md](./docs/DEMO_GUIDE.md) for the full walkthrough.
 - **Solution Deck PDF:** [submission/ClickSmith_Solution_Deck.pdf](./submission/ClickSmith_Solution_Deck.pdf) (12 slides, `0.200 MB` < 5 MB limit)
 - **Editable Deck Source:** [docs/solution_deck/slides.yaml](./docs/solution_deck/slides.yaml) and [docs/solution_deck/build_deck.py](./docs/solution_deck/build_deck.py)
 - **Demo Video (MP4):** [submission/ClickSmith_Demo_Video.mp4](./submission/ClickSmith_Demo_Video.mp4) (`1280x720`, `7.15 MB`, live execution recording of `doctor`, `run-all`, `harbor lint`, `pytest`, `ruff`, `mypy`, and `verify_pdf.py`)
+- **Demo Video (Google Drive):** [Watch Demo Video on Google Drive](https://drive.google.com/file/d/17kqIFw5UDGHHVRg1KrfZOX0zhNvDfjy7/view?usp=sharing)
 - **Demo Recorder Script:** [docs/demo/record_demo_video.py](./docs/demo/record_demo_video.py)
 
 Rebuild and verify the PDF from the latest evidence report:
